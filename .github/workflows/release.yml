@@ -77,6 +77,8 @@ jobs:
         if: env.SIGNING_MODE != 'Unsigned'
         shell: pwsh
         run: |
+          ./scripts/Assert-SigningMetadata.ps1 -Version $env:VERSION `
+            -Path target/release/muelle-settings.exe,apps/settings/src-tauri/binaries/muelle-x86_64-pc-windows-msvc.exe
           New-Item -ItemType Directory -Force sign/binaries | Out-Null
           Copy-Item target/release/muelle-settings.exe sign/binaries/
           Copy-Item apps/settings/src-tauri/binaries/muelle-x86_64-pc-windows-msvc.exe sign/binaries/muelle.exe
@@ -98,6 +100,8 @@ jobs:
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: ${{ env.SIGNING_POLICY }}
           artifact-configuration-slug: binaries
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
           github-artifact-id: ${{ steps.unsigned-binaries.outputs.artifact-id }}
           wait-for-completion: true
           # Leaves time to approve the request in SignPath.
@@ -136,6 +140,8 @@ jobs:
             -ProductionThumbprint $env:PRODUCTION_THUMBPRINT -ReportDirectory sign/verification-bundled `
             -Path target/release/muelle-settings.exe,apps/settings/src-tauri/binaries/muelle-x86_64-pc-windows-msvc.exe
           New-Item -ItemType Directory -Force sign/installer | Out-Null
+          ./scripts/Assert-SigningMetadata.ps1 -Version $env:VERSION `
+            -Path "target/release/bundle/nsis/Muelle_${env:VERSION}_x64-setup.exe"
           Copy-Item "target/release/bundle/nsis/Muelle_${env:VERSION}_x64-setup.exe" sign/installer/Muelle-Setup.exe
 
       - name: Upload the installer to sign
@@ -155,6 +161,8 @@ jobs:
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: ${{ env.SIGNING_POLICY }}
           artifact-configuration-slug: installer
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
           github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 3600

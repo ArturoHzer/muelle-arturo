@@ -60,6 +60,7 @@
   "menuBarHidingIntelligentHint": "সক্রিয় উইন্ডো ঢেকে দিলে লুকায়। ওপরের কিনারা থেকে দেখান।",
   "menuBarAllDisplays": "সব ডিসপ্লেতে",
   "menuBarAllDisplaysHint": "প্রতিটি স্ক্রিনে বার দেখায়।",
+  "menuBarContent": "বারে",
   "menuBarMusic": "মিডিয়া প্লেয়ার",
   "menuBarMusicHint": "আইল্যান্ডে মিডিয়া ও এর নিয়ন্ত্রণ দেখায়।",
   "aiUsage": "AI ব্যবহার",

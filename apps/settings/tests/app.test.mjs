@@ -101,7 +101,7 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
   function load(filename) {
     if (modules.has(filename)) return modules.get(filename).exports;
     if (filename.endsWith(".json")) return JSON.parse(readFileSync(filename, "utf8"));
-    if (filename.endsWith(".jpg")) return `file:///${filename.replaceAll("\\", "/")}`;
+    if (/\.(jpg|webp|svg|png)$/.test(filename)) return `file:///${filename.replaceAll("\\", "/")}`;
     const module = { exports: {} };
     modules.set(filename, module);
     compiled.get(filename)((id) => {
@@ -240,10 +240,9 @@ test("retired Windows status-item overrides expose no controls and create no sav
     try {
       const controls = [...elements(view.body())].filter((node) => "checked" in node.props);
       assert.deepEqual(controls.map((node) => node.props.label), [texts[language].menuBarShow,
-        texts[language].menuBarAllDisplays,
         texts[language].menuBarMusic, texts[language].aiUsage,
         texts[language].accessoryBattery, texts[language].menuBarSystemMonitor,
-        texts[language].menuBarNotifications]);
+        texts[language].menuBarNotifications, texts[language].menuBarAllDisplays]);
       view.fire(60);
       await settle();
       assert.deepEqual(view.calls, []);
@@ -315,7 +314,7 @@ test("other workspaces are opt-in and save without changing other window prefere
   } finally { unmount(); }
 });
 
-test("one native dropdown preserves legacy modes and saves exclusive choices atomically", async () => {
+test("one choice of three pictures preserves legacy modes and saves exclusive choices atomically", async () => {
   const modes = [
     [false, false, "visible"], [true, false, "automatic"],
     [false, true, "intelligent"], [true, true, "automatic"],
@@ -338,10 +337,9 @@ test("one native dropdown preserves legacy modes and saves exclusive choices ato
         assert.equal(selector().props.value, mode);
         assert.deepEqual(view.calls.at(-1), { autoHide: mode === "automatic", smartHide: mode === "intelligent" });
         const html = renderToStaticMarkup(view.body());
-        assert.ok(html.includes('<select class="select-control"'));
-        const selectedOption = html.match(new RegExp(`<option[^>]*value="${mode}"[^>]*>`));
-        assert.ok(selectedOption?.[0].includes('selected=""'));
-        assert.ok(!html.includes('preview-hiding'));
+        // One radio group, each mode drawn rather than described.
+        assert.equal(html.match(/data-target="dock"/g)?.length, 3);
+        assert.ok(html.includes(`checked="" value="${mode}"`));
       }
     } finally { unmount(); }
   }
@@ -384,13 +382,14 @@ test("the mascot is Claude's crab unless the cat is chosen, and only while it is
     assert.equal(reminder.props.checked, false);
     const companion = [...elements(view.body())].find((node) =>
       node.props.label === texts.en.mascotAlwaysVisible && "checked" in node.props);
-    assert.equal(companion.props.checked, false);
+    // On by default, as in the dock.
+    assert.equal(companion.props.checked, true);
     view.change(texts.en.mascotCharacter, "cat");
-    view.change(texts.en.mascotAlwaysVisible, true);
+    view.change(texts.en.mascotAlwaysVisible, false);
     view.change(texts.en.mascotBreak, true);
     view.fire(60);
     await settle();
-    assert.deepEqual(view.calls, [{ mascotCharacter: "cat", mascotAlwaysVisible: true, mascotBreakReminder: true }]);
+    assert.deepEqual(view.calls, [{ mascotCharacter: "cat", mascotAlwaysVisible: false, mascotBreakReminder: true }]);
   } finally { unmount(); }
 });
 

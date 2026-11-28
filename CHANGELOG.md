@@ -10,6 +10,18 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+### Español
+
+## [0.1.27]
+
+### English
+
+- Signing configurations require a shared product version supplied by CI; mismatched
+  product/version metadata is rejected before upload. The installer displays a privacy
+  notice and offers a first-install opt-out of automatic update checks and AI usage,
+  preserving existing settings. Public policies describe weather, city lookup and
+  wallpaper downloads. Production signing still requires SignPath activation.
+
 - Windows-visible tray icons appear beside Muelle’s caret and keep their native
   left/right-click actions. Windows controls visibility; no extra setting.
   The caret keeps its overflow popup without revealing the Windows taskbar.
@@ -23,6 +35,16 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Hidden Dock recovery also watches the screen edge on single-monitor setups,
   so a covered input strip can recover without changing desktop focus. Reuses
   the shared observer; Always visible stops it when no menu bar needs it.
+
+- Settings shows more and says less. What the menu bar can show is a grid
+  of tiles, each a picture of it in the bar (the music island, AI usage
+  rings, a mouse and headphones with their charge, CPU, memory and network
+  speed, the bell, two displays) that lights up when on. The Dock's and the
+  menu bar's visibility are three pictures (always there, revealed at the
+  edge, stepping aside from a maximized window), and the Dock's fixed items
+  are their icons. The notch and bubble pictures show a real menu bar, with
+  the notch hanging from it and the bubbles inside it. Explanations moved to
+  tooltips.
 
 - The always-visible mascot is livelier: turned on, it says hello at once
   with a double hop; on the Dock it walks further, hops, blinks and smiles
@@ -177,6 +199,12 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- Las configuraciones de firma exigen una versión común enviada por CI y rechazan
+  metadatos de producto o versión incorrectos antes de subir archivos. El instalador
+  muestra privacidad y permite desactivar consultas automáticas y uso de IA en una
+  instalación nueva, conservando los ajustes existentes. Las políticas describen clima,
+  ciudad y fondos. La firma de producción sigue pendiente de activación por SignPath.
+
 - Los iconos visibles de la bandeja de Windows aparecen junto al caret de Muelle
   y conservan sus acciones de clic izquierdo/derecho. Windows controla cuáles
   aparecen, sin ajustes adicionales. El caret mantiene su popup de iconos
@@ -191,6 +219,16 @@ copia la sección de la versión que se publica a la release de GitHub.
   para recuperarse de una franja de entrada tapada sin cambiar el foco del
   escritorio. Reutiliza el observador compartido; Siempre visible lo detiene
   cuando tampoco lo necesita la barra superior.
+
+- Ajustes muestra más y explica menos. Lo que puede mostrar la barra
+  superior es una cuadrícula de tarjetas, cada una con su aspecto real en la
+  barra (la isla de música, los anillos de uso de IA, un ratón y unos
+  auriculares con su batería, CPU, memoria y red, la campana, dos
+  pantallas), que se ilumina al activarla. La visibilidad del Dock y de la
+  barra son tres dibujos (siempre visible, aparece en el borde, se aparta de
+  una ventana maximizada) y los elementos fijos del Dock son sus iconos. Las
+  explicaciones pasan a un tooltip. Los dibujos de muesca y burbuja muestran
+  una barra real, con la muesca colgando de ella y las burbujas dentro.
 
 - La mascota siempre visible tiene más vida: al activarla saluda al momento
   con un doble salto; en el Dock camina más, salta, parpadea y sonríe entre

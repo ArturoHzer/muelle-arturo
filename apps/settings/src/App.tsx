@@ -32,8 +32,12 @@ import {
   saveConfig,
   setAutostart,
 } from "./config";
-import { Card, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
-import { DockDensityPreview, DockPreview, IslandPreview, MascotPreview, SettingIcon, SpeedPreview, ThemePreview } from "./visuals";
+import { Card, FeatureTile, FeatureTiles, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
+import {
+  AccessoriesTilePreview, DisplaysTilePreview, DockDensityPreview, DockItemPreview, DockPreview, HidingPreview,
+  IslandPreview, MascotPreview, MonitorTilePreview, MusicTilePreview, NotificationsTilePreview, SettingIcon,
+  SpeedPreview, ThemePreview, UsageTilePreview,
+} from "./visuals";
 import { type SectionId, SectionIcon } from "./icons";
 import { UpdateBanner } from "./UpdateBanner";
 import { WallpaperGallery } from "./WallpaperGallery";
@@ -458,18 +462,16 @@ export function App() {
                 </SubRow>
               </Card>
               <Card title={t.groupBehavior}>
-                <Row label={t.dockHidingMode} hint={config.autoHide ? t.dockHidingAutomaticHint : config.smartHide ? t.dockHidingIntelligentHint : t.dockHidingVisibleHint}>
-                  <Select<DockHidingMode>
-                    label={t.dockHidingMode}
-                    value={config.autoHide ? "automatic" : config.smartHide ? "intelligent" : "visible"}
-                    options={[
-                      { value: "visible", label: t.dockHidingVisible },
-                      { value: "automatic", label: t.dockHidingAutomatic },
-                      { value: "intelligent", label: t.dockHidingIntelligent },
-                    ]}
-                    onChange={(mode) => update({ autoHide: mode === "automatic", smartHide: mode === "intelligent" })}
-                  />
-                </Row>
+                <VisualChoices<DockHidingMode>
+                  label={t.dockHidingMode}
+                  value={config.autoHide ? "automatic" : config.smartHide ? "intelligent" : "visible"}
+                  options={[
+                    { value: "visible", label: t.dockHidingVisible, hint: t.dockHidingVisibleHint, preview: <HidingPreview mode="visible" target="dock" wallpaper={wallpaper} /> },
+                    { value: "automatic", label: t.dockHidingAutomatic, hint: t.dockHidingAutomaticHint, preview: <HidingPreview mode="automatic" target="dock" wallpaper={wallpaper} /> },
+                    { value: "intelligent", label: t.dockHidingIntelligent, hint: t.dockHidingIntelligentHint, preview: <HidingPreview mode="intelligent" target="dock" wallpaper={wallpaper} /> },
+                  ]}
+                  onChange={(mode) => update({ autoHide: mode === "automatic", smartHide: mode === "intelligent" })}
+                />
                 <SubRow label={t.dockAutoHideSpeed} open={config.autoHide || (config.smartHide ?? false)}>
                   <Segmented<DockAutoHideSpeed>
                     label={t.dockAutoHideSpeed}
@@ -551,19 +553,16 @@ export function App() {
                 </Row>
               </Card>
               <WeatherSettings config={config} texts={t} onChange={update} />
-              <Card title={t.dockItems}>
-                <Row label={t.showStart}>
-                  <Toggle label={t.showStart} checked={config.showStart ?? true} onChange={(showStart) => update({ showStart })} />
-                </Row>
-                <Row label={t.pinExplorer} hint={t.pinExplorerHint}>
-                  <Toggle label={t.pinExplorer} checked={config.pinExplorer ?? true} onChange={(pinExplorer) => update({ pinExplorer })} />
-                </Row>
-                <Row label={t.showDownloads}>
-                  <Toggle label={t.showDownloads} checked={config.showDownloads ?? true} onChange={(showDownloads) => update({ showDownloads })} />
-                </Row>
-                <Row label={t.showTrash}>
-                  <Toggle label={t.showTrash} checked={config.showTrash ?? true} onChange={(showTrash) => update({ showTrash })} />
-                </Row>
+              <Card>
+                <FeatureTiles
+                  label={t.dockItems}
+                  columns={4}
+                >
+                  <FeatureTile key="start" label={t.showStart} preview={<DockItemPreview item="start" />} checked={config.showStart ?? true} onChange={(showStart) => update({ showStart })} />
+                  <FeatureTile key="explorer" label={t.pinExplorer} hint={t.pinExplorerHint} preview={<DockItemPreview item="explorer" />} checked={config.pinExplorer ?? true} onChange={(pinExplorer) => update({ pinExplorer })} />
+                  <FeatureTile key="downloads" label={t.showDownloads} preview={<DockItemPreview item="downloads" />} checked={config.showDownloads ?? true} onChange={(showDownloads) => update({ showDownloads })} />
+                  <FeatureTile key="trash" label={t.showTrash} preview={<DockItemPreview item="trash" />} checked={config.showTrash ?? true} onChange={(showTrash) => update({ showTrash })} />
+                </FeatureTiles>
               </Card>
               <Card>
                 <Row icon={<SettingIcon name="folder" />} label={t.shortcutsFolder} hint={config.shortcutsFolder ?? t.shortcutsFolderHint}>
@@ -636,42 +635,28 @@ export function App() {
                     onChange={(menuBar) => update({ menuBar })}
                   />
                 </Row>
-                <SubRow
-                  label={t.menuBarHidingMode}
-                  hint={config.menuBarAutoHide ? t.menuBarAutoHideHint : config.menuBarSmartHide ? t.menuBarHidingIntelligentHint : t.menuBarHidingVisibleHint}
-                  open={config.menuBar}
-                >
-                  <Select<DockHidingMode>
+                <SubRow label={t.menuBarHidingMode} stacked open={config.menuBar}>
+                  <VisualChoices<DockHidingMode>
                     label={t.menuBarHidingMode}
+                    hideLabel
                     value={config.menuBarAutoHide ? "automatic" : config.menuBarSmartHide ? "intelligent" : "visible"}
                     options={[
-                      { value: "visible", label: t.dockHidingVisible },
-                      { value: "automatic", label: t.dockHidingAutomatic },
-                      { value: "intelligent", label: t.dockHidingIntelligent },
+                      { value: "visible", label: t.dockHidingVisible, hint: t.menuBarHidingVisibleHint, preview: <HidingPreview mode="visible" target="bar" wallpaper={wallpaper} /> },
+                      { value: "automatic", label: t.dockHidingAutomatic, hint: t.menuBarAutoHideHint, preview: <HidingPreview mode="automatic" target="bar" wallpaper={wallpaper} /> },
+                      { value: "intelligent", label: t.dockHidingIntelligent, hint: t.menuBarHidingIntelligentHint, preview: <HidingPreview mode="intelligent" target="bar" wallpaper={wallpaper} /> },
                     ]}
                     onChange={(mode) => update({ menuBarAutoHide: mode === "automatic", menuBarSmartHide: mode === "intelligent" })}
                   />
                 </SubRow>
-                <SubRow label={t.menuBarAllDisplays} hint={t.menuBarAllDisplaysHint} open={config.menuBar}>
-                  <Toggle
-                    label={t.menuBarAllDisplays}
-                    checked={config.menuBarAllDisplays ?? true}
-                    onChange={(menuBarAllDisplays) => update({ menuBarAllDisplays })}
-                  />
-                </SubRow>
-                <SubRow label={t.menuBarMusic} hint={t.menuBarMusicHint} open={config.menuBar}>
-                  <Toggle
-                    label={t.menuBarMusic}
-                    checked={config.menuBarMusic}
-                    onChange={(menuBarMusic) => update({ menuBarMusic })}
-                  />
-                </SubRow>
-                <SubRow label={t.aiUsage} hint={t.aiUsageHint} open={config.menuBar}>
-                  <Toggle
-                    label={t.aiUsage}
-                    checked={config.aiUsage}
-                    onChange={(aiUsage) => update({ aiUsage })}
-                  />
+                <SubRow label={t.menuBarContent} stacked open={config.menuBar}>
+                  <FeatureTiles label={t.menuBarContent} hideLabel>
+                    <FeatureTile key="music" label={t.menuBarMusic} hint={t.menuBarMusicHint} preview={<MusicTilePreview />} checked={config.menuBarMusic} onChange={(menuBarMusic) => update({ menuBarMusic })} />
+                    <FeatureTile key="ai" label={t.aiUsage} hint={t.aiUsageHint} preview={<UsageTilePreview />} checked={config.aiUsage} onChange={(aiUsage) => update({ aiUsage })} />
+                    <FeatureTile key="accessories" label={t.accessoryBattery} hint={t.accessoryBatteryHint} preview={<AccessoriesTilePreview />} checked={config.accessoryBattery} onChange={(accessoryBattery) => update({ accessoryBattery })} />
+                    <FeatureTile key="monitor" label={t.menuBarSystemMonitor} hint={t.menuBarSystemMonitorHint} preview={<MonitorTilePreview />} checked={config.menuBarSystemMonitor ?? false} onChange={(menuBarSystemMonitor) => update({ menuBarSystemMonitor })} />
+                    <FeatureTile key="notifications" label={t.menuBarNotifications} hint={t.menuBarNotificationsHint} preview={<NotificationsTilePreview />} checked={config.menuBarNotifications ?? false} onChange={(menuBarNotifications) => update({ menuBarNotifications })} />
+                    <FeatureTile key="displays" label={t.menuBarAllDisplays} hint={t.menuBarAllDisplaysHint} preview={<DisplaysTilePreview />} checked={config.menuBarAllDisplays ?? true} onChange={(menuBarAllDisplays) => update({ menuBarAllDisplays })} />
+                  </FeatureTiles>
                 </SubRow>
                 <SubRow
                   label={t.islandStyle}
@@ -687,27 +672,6 @@ export function App() {
                       { value: "bubble", label: t.islandStyleBubble, preview: <IslandPreview style="bubble" wallpaper={wallpaper} /> },
                     ]}
                     onChange={(menuBarIslandStyle) => update({ menuBarIslandStyle })}
-                  />
-                </SubRow>
-                <SubRow label={t.accessoryBattery} hint={t.accessoryBatteryHint} open={config.menuBar}>
-                  <Toggle
-                    label={t.accessoryBattery}
-                    checked={config.accessoryBattery}
-                    onChange={(accessoryBattery) => update({ accessoryBattery })}
-                  />
-                </SubRow>
-                <SubRow label={t.menuBarSystemMonitor} hint={t.menuBarSystemMonitorHint} open={config.menuBar}>
-                  <Toggle
-                    label={t.menuBarSystemMonitor}
-                    checked={config.menuBarSystemMonitor ?? false}
-                    onChange={(menuBarSystemMonitor) => update({ menuBarSystemMonitor })}
-                  />
-                </SubRow>
-                <SubRow label={t.menuBarNotifications} hint={t.menuBarNotificationsHint} open={config.menuBar}>
-                  <Toggle
-                    label={t.menuBarNotifications}
-                    checked={config.menuBarNotifications ?? false}
-                    onChange={(menuBarNotifications) => update({ menuBarNotifications })}
                   />
                 </SubRow>
                 <SubRow label={t.clockTarget} hint={config.menuBarClockTarget ?? t.clockTargetDefault} open={config.menuBar}>

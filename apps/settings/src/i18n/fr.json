@@ -60,6 +60,7 @@
   "menuBarHidingIntelligentHint": "Se masque si la fenêtre active la recouvre. Affichez-la depuis le bord supérieur.",
   "menuBarAllDisplays": "Sur tous les écrans",
   "menuBarAllDisplaysHint": "Affiche la barre sur chaque écran.",
+  "menuBarContent": "Dans la barre",
   "menuBarMusic": "Lecteur multimédia",
   "menuBarMusicHint": "Affiche le contenu et ses commandes dans l’îlot.",
   "aiUsage": "Utilisation de l'IA",

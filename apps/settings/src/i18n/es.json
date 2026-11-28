@@ -60,6 +60,7 @@
   "menuBarHidingIntelligentHint": "Se oculta si la ventana activa la ocupa. Muéstrala desde el borde superior.",
   "menuBarAllDisplays": "En todas las pantallas",
   "menuBarAllDisplaysHint": "Muestra la barra en cada pantalla.",
+  "menuBarContent": "En la barra",
   "menuBarMusic": "Reproductor multimedia",
   "menuBarMusicHint": "Muestra el contenido y sus controles en la isla.",
   "aiUsage": "Uso de IA",
