@@ -111,6 +111,42 @@ fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
 
 #[test]
 #[ignore = "Offscreen pointer replay only; no live Dock, focus, mouse, location or HTTP changes"]
+fn native_weather_without_location_routes_to_settings_without_opening_an_empty_forecast()
+-> Result<()> {
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    app.config.weather = true;
+    app.config.weather_location = None;
+    app.config.weather_city = None;
+    let foreground = unsafe { GetForegroundWindow() };
+    for mode in [
+        muelle_config::WeatherLocationMode::Auto,
+        muelle_config::WeatherLocationMode::City,
+    ] {
+        app.config.weather_location_mode = mode;
+        mount(app, DockEdge::Bottom)?;
+        app.weather.configured = None;
+        app.render()?;
+        let card = app
+            .weather
+            .card
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("missing offscreen card"))?
+            .hwnd();
+        assert!(matches!(
+            app.weather_event(card, 2)?,
+            Some(super::Outside::OpenWeatherSettings)
+        ));
+        assert!(app.weather.popup.is_none());
+        assert!(app.weather.pending.is_none() && app.weather.network.is_none());
+    }
+    assert_eq!(unsafe { GetForegroundWindow() }, foreground);
+    Ok(())
+}
+
+#[test]
+#[ignore = "Offscreen pointer replay only; no live Dock, focus, mouse, location or HTTP changes"]
 fn native_weather_tail_reveals_both_hiding_modes_on_every_dock_edge() -> Result<()> {
     let _queue = queue()?;
     let mut fixture = Fixture::new()?;

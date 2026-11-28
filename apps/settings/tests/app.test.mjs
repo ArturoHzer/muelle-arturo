@@ -43,7 +43,8 @@ function* elements(node) {
 }
 
 function fixture(section = "menubar", config = {}, save = async () => {}, galleryNative = {}) {
-  const states = [], refs = [], effects = [], timers = new Map(), calls = [], listeners = new Map();
+  const states = [], refs = [], effects = [], timers = new Map(), calls = [], listeners = new Map(), nativeEvents = new Map();
+  let settingsTarget = galleryNative.settingsTarget ?? null;
   let stateIndex = 0, refIndex = 0, nextTimer = 0, close;
   const loaded = { ...base, ...config };
   const gallery = section === "gallery";
@@ -75,7 +76,10 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
   };
   const mocks = {
     "@tauri-apps/api/app": { getVersion: async () => "0.1.26" },
-    "@tauri-apps/api/event": { listen: async () => () => {} },
+    "@tauri-apps/api/event": { listen: async (event, callback) => {
+      nativeEvents.set(event, callback);
+      return () => nativeEvents.delete(event);
+    } },
     "@tauri-apps/api/window": { getCurrentWindow: () => nativeWindow },
     "@tauri-apps/api/core": { invoke: async (command, args) => {
       switch (command) {
@@ -85,9 +89,10 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
         case "open_weather_location_settings": weatherCalls.push("privacy"); return;
         case "open_weather_attribution": weatherCalls.push("source"); return;
         case "get_config": return { ...loaded };
+        case "settings_target": { const target = settingsTarget; settingsTarget = null; return target; }
         case "get_autostart": return false;
         case "windows_preferences": return { animations: true };
-        case "wallpaper_preview": return null;
+        case "wallpaper_preview": return galleryNative.preview?.() ?? null;
         case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
         case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
         case "pick_clock_target": clockPicks.push({ ...args }); return galleryNative.clockTarget ?? null;
@@ -126,6 +131,7 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
     calls, timers, render, themes: nativeWindow.themes, wallpaperCalls, wallpaperPreviews, clockPicks, mascotPreviews, weatherCalls,
     external(patch) { Object.assign(loaded, patch); },
     async focus() { listeners.get("focus")?.(); await settle(); },
+    async weatherTarget() { settingsTarget = "weather"; nativeEvents.get("settings-navigation")?.(); await settle(); },
     async mount() { render(); const cleanup = effects.map((effect) => effect()); await settle(); return () => cleanup.forEach((fn) => fn?.()); },
     change(label, value) { find((node) => node.props.label === label && typeof node.props.onChange === "function").props.onChange(value); },
     button(text) { find((node) => node.type === "button" && node.props.children === text).props.onClick(); },
@@ -136,6 +142,44 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
     async close() { let prevented = false; await close({ preventDefault() { prevented = true; } }); return prevented; },
   };
 }
+
+test("desktop previews retry on focus and follow a changed Windows wallpaper", async () => {
+  let image = null;
+  let reads = 0;
+  const view = fixture("dock", {}, undefined, { preview: () => { reads++; return image; } });
+  const cleanup = await view.mount();
+  try {
+    assert.equal(reads, 1);
+    assert.ok(!renderToStaticMarkup(view.body()).includes("preview-wallpaper"));
+    image = "data:image/png;base64,FIRST";
+    await view.focus();
+    assert.ok(renderToStaticMarkup(view.body()).includes(image));
+    image = "data:image/png;base64,SECOND";
+    await view.focus();
+    const html = renderToStaticMarkup(view.body());
+    assert.ok(html.includes(image));
+    assert.ok(!html.includes("base64,FIRST"));
+    assert.equal(reads, 3);
+    assert.equal(view.timers.size, 0); // No polling while Settings is idle.
+  } finally { cleanup(); }
+});
+
+test("a pending desktop preview cannot overwrite a new wallpaper chosen in Settings", async () => {
+  let finish;
+  const view = fixture("appearance", {}, undefined, { preview: () => new Promise((resolve) => { finish = resolve; }) });
+  const cleanup = await view.mount();
+  try {
+    const gallery = [...elements(view.body())].find((node) => typeof node.props.onApplied === "function");
+    assert.ok(gallery);
+    const chosen = "data:image/png;base64,CHOSEN";
+    gallery.props.onApplied(chosen);
+    finish("data:image/png;base64,OLD");
+    await settle();
+    const html = renderToStaticMarkup(view.body());
+    assert.ok(html.includes(chosen));
+    assert.ok(!html.includes("base64,OLD"));
+  } finally { cleanup(); }
+});
 
 test("each section renders only its own controls, in every language and visibility state", () => {
   const markers = { appearance: "themeHint", dock: "size", windows: "genie", menubar: "menuBarShow", system: "autostart" };
@@ -697,7 +741,70 @@ test("language uses one dropdown and changing it preserves other preferences", a
 });
 
 
-test("weather is opt-in and ignores a late location after disabling", async () => {
+test("weather navigation reaches its controls in new and already open Settings without enabling a disabled preference", async () => {
+  for (const initial of [false, true]) {
+    const view = fixture("appearance", { weather: false }, undefined, { settingsTarget: initial ? "weather" : null });
+    const unmount = await view.mount();
+    try {
+      if (!initial) await view.weatherTarget();
+      const html = renderToStaticMarkup(view.body());
+      assert.ok(html.includes('id="weather-settings"'));
+      assert.ok(html.includes(texts.en.weatherShow));
+      assert.deepEqual(view.calls, []);
+    } finally { unmount(); }
+  }
+});
+
+test("enabled-by-default weather obtains its first automatic fix once without timers", async () => {
+  const fix = { latitudeE2: -1363, longitudeE2: -7288, updatedAt: Math.floor(Date.now()/1000) };
+  const city = { label: "Abancay", latitudeE2: fix.latitudeE2, longitudeE2: fix.longitudeE2 };
+  const view = fixture("weather", { weather: true }, undefined, { locateWeather: async () => ({ ...fix, city }) });
+  const unmount = await view.mount();
+  try {
+    assert.deepEqual(view.weatherCalls, ["locate"]);
+    assert.deepEqual(view.calls, [{ weatherLocation: fix, weatherAutoCity: city }]);
+    assert.equal(view.timers.size, 0);
+  } finally { unmount(); }
+});
+
+test("weather waits for a foreground window before requesting its first location", async () => {
+  const previousDocument = globalThis.document;
+  let focused = false;
+  globalThis.document = { hasFocus: () => focused };
+  const fix = { latitudeE2: -1363, longitudeE2: -7288, updatedAt: Math.floor(Date.now()/1000) };
+  const view = fixture("weather", { weather: true }, undefined, { locateWeather: async () => fix });
+  const unmount = await view.mount();
+  try {
+    assert.deepEqual(view.weatherCalls, []);
+    focused = true;
+    await view.focus();
+    await view.focus();
+    assert.deepEqual(view.weatherCalls, ["locate"]);
+    assert.deepEqual(view.calls, [{ weatherLocation: fix, weatherAutoCity: null }]);
+    assert.equal(view.timers.size, 0);
+  } finally {
+    unmount();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
+
+test("a location read blocked by initial focus retries on focus but never repeats denied consent", async () => {
+  let attempts = 0;
+  const view = fixture("weather", { weather: true }, undefined, { locateWeather: async () => { throw ++attempts === 1 ? "focus" : "denied"; } });
+  const unmount = await view.mount();
+  try {
+    assert.deepEqual(view.weatherCalls, ["locate"]);
+    await view.focus();
+    assert.deepEqual(view.weatherCalls, ["locate", "locate"]);
+    await view.focus();
+    assert.equal(attempts, 2);
+    assert.equal(view.timers.size, 0);
+    assert.ok(renderToStaticMarkup(view.body()).includes(texts.en.weatherDenied));
+  } finally { unmount(); }
+});
+
+test("disabled weather ignores a late location after disabling", async () => {
   let resolve;
   const view = fixture("weather", {}, undefined, { locateWeather: () => new Promise((done) => { resolve = done; }) });
   const unmount = await view.mount();

@@ -7,6 +7,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod navigation;
 mod wallpapers;
 mod weather;
 mod weather_cities;
@@ -348,11 +349,21 @@ fn main() {
             // The open window checks for updates itself; a background update
             // started meanwhile has nothing to do.
             if !args.iter().any(|arg| arg == UPDATE_ARG) {
+                let weather = args.iter().any(|arg| arg == navigation::WEATHER_ARG);
+                if weather {
+                    app.state::<navigation::Navigation>().request_weather();
+                }
                 show_window(app);
+                if weather {
+                    let _ = app.emit(navigation::EVENT, ());
+                }
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(PendingUpdate::default())
+        .manage(navigation::Navigation::new(
+            env::args().any(|arg| arg == navigation::WEATHER_ARG),
+        ))
         .manage(weather::LocationRequest::default())
         .manage(weather_cities::CitySearch::default())
         .setup(move |app| {
@@ -365,6 +376,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
+            navigation::settings_target,
             default_config,
             set_config,
             get_autostart,

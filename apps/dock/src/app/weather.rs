@@ -173,12 +173,13 @@ impl App {
             self.weather.failed = false;
             self.weather.view_retry = None;
             self.weather.revision = self.weather.revision.wrapping_add(1);
-            if self.config.weather && self.weather.network.is_none() {
+            let needs_network = self.config.weather && coordinates.is_some();
+            if needs_network && self.weather.network.is_none() {
                 self.subscribe_weather_network();
                 unsafe {
                     let _ = PostMessageW(Some(self.input), NETWORK, WPARAM(0), LPARAM(0));
                 }
-            } else if !self.config.weather {
+            } else if !needs_network {
                 self.weather.network = None;
                 self.weather.online = false;
                 self.weather.network_known = false;
@@ -465,7 +466,7 @@ impl App {
         }
     }
     pub(super) fn weather_network(&mut self) -> Result<()> {
-        if self.config.weather {
+        if self.config.weather && self.config.weather_coordinates().is_some() {
             let online = matches!(
                 status::network(),
                 status::Network::Ethernet
@@ -534,6 +535,9 @@ impl App {
         if self.drag.is_some() || self.drag_over {
             return Ok(None);
         }
+        if event == 2 && self.config.weather_coordinates().is_none() {
+            return Ok(Some(Outside::OpenWeatherSettings));
+        }
         if event == 2 && menu::needs_native_menu() {
             return self.accessible_weather_menu();
         }
@@ -573,7 +577,7 @@ impl App {
     pub(super) fn weather_command(&mut self, command: u32) -> Result<Option<Outside>> {
         Ok(match command {
             SOURCE => Some(Outside::Open(muelle_weather::ATTRIBUTION_URL.into())),
-            SETTINGS => Some(Outside::OpenSettings),
+            SETTINGS => Some(Outside::OpenWeatherSettings),
             DISABLE => {
                 disable_weather(&muelle_config::default_path())?;
                 self.config.weather = false;

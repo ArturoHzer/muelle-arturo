@@ -78,6 +78,7 @@ export const ICON_SIZE = { min: 32, max: 96 } as const;
 export const MAX_MAGNIFIED_SIZE = 160;
 
 export const loadConfig = () => invoke<Config>("get_config");
+export const takeSettingsTarget = () => invoke<"weather" | null>("settings_target");
 export const defaultConfig = () => invoke<Config>("default_config");
 export const saveConfig = (patch: Partial<Config>, previewMascot = false) => invoke<Config>("set_config", { patch, previewMascot });
 export const getAutostart = () => invoke<boolean>("get_autostart");
@@ -117,9 +118,16 @@ export const cancelWeatherLocation = () => invoke<void>("cancel_weather_location
 export const openWeatherLocationSettings = () => invoke<void>("open_weather_location_settings");
 export const openWeatherAttribution = () => invoke<void>("open_weather_attribution");
 let wallpaperRequest: Promise<string | null> | undefined;
-/** One bounded native read per Settings process, including React StrictMode. */
-export const loadWallpaperPreview = () =>
-  wallpaperRequest ??= invoke<string | null>("wallpaper_preview").catch(() => null);
+/** Share overlapping reads, but let a later focus retry a missing/changed image. */
+export const loadWallpaperPreview = () => {
+  if (!wallpaperRequest) {
+    const request = invoke<string | null>("wallpaper_preview").catch(() => null).finally(() => {
+      if (wallpaperRequest === request) wallpaperRequest = undefined;
+    });
+    wallpaperRequest = request;
+  }
+  return wallpaperRequest;
+};
 let wallpaperSelectionRequest: Promise<number | null> | undefined;
 /** Share overlapping reads from StrictMode or quick section navigation. */
 export const loadWallpaperSelection = () => {
@@ -130,10 +138,9 @@ export const loadWallpaperSelection = () => {
   wallpaperSelectionRequest = request;
   return request;
 };
-export const applyWallpaper = async (id: number, preview: string) => {
+export const applyWallpaper = async (id: number) => {
   await invoke<void>("apply_wallpaper", { id });
-  // Original images stay in native storage; Settings uses only the small preview.
-  wallpaperRequest = Promise.resolve(preview);
+  wallpaperRequest = undefined;
   wallpaperSelectionRequest = undefined;
 };
 export const installUpdate = () => invoke<void>("install_update");

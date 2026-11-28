@@ -25,6 +25,7 @@ import {
   installUpdate,
   loadConfig,
   loadWallpaperPreview,
+  takeSettingsTarget,
   openReleaseNotes,
   openRepository,
   pickClockTarget,
@@ -79,17 +80,14 @@ export function App() {
   // Keep the animation notice from flashing while the initial system read is pending.
   const animations = windowsPreferences?.animations ?? true;
   const [section, setSection] = useState<SectionId>("dock");
+  const [weatherTarget, setWeatherTarget] = useState(0);
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState("");
   const [updateState, setUpdateState] = useState<UpdateState>({ kind: "checking" });
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [projectError, setProjectError] = useState(false);
   const [wallpaper, setWallpaper] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    loadWallpaperPreview().then((image) => { if (alive) setWallpaper((current) => current ?? image); });
-    return () => { alive = false; };
-  }, []);
+  const wallpaperRevision = useRef(0);
   /** "Later" hides the banner until Settings is opened again. */
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const pending = useRef<Partial<Config> | null>(null);
@@ -145,8 +143,15 @@ export function App() {
         setConfig(loaded);
       }
     };
-    const onFocus = () => { void refreshOnFocus().catch(() => { }); };
+    const refreshWallpaper = () => {
+      const read = ++wallpaperRevision.current;
+      loadWallpaperPreview().then((image) => {
+        if (alive && read === wallpaperRevision.current) setWallpaper(image);
+      });
+    };
+    const onFocus = () => { refreshWallpaper(); readTarget(); void refreshOnFocus().catch(() => { }); };
     readWindowsPreferences();
+    refreshWallpaper();
     window.addEventListener("focus", onFocus);
     Promise.all([loadConfig(), getAutostart()])
       .then(([loaded, starts]) => {
@@ -169,6 +174,23 @@ export function App() {
     const progress = listen<ProgressEvent>("update-progress", ({ payload }) => {
       const share = payload.total ? Math.min(payload.downloaded / payload.total, 1) : null;
       setUpdateState((state) => (state.kind === "installing" ? { ...state, progress: share } : state));
+    });
+    const readTarget = () => {
+      void takeSettingsTarget().then((target) => {
+        if (alive && target === "weather") {
+          setSection("dock");
+          setWeatherTarget((current) => current + 1);
+        }
+      }).catch(() => { });
+    };
+    // Subscribe before consuming the initial target; the native one-shot state
+    // retains requests made before this webview finished loading.
+    const navigation = listen("settings-navigation", readTarget).then((unlisten) => {
+      if (alive) readTarget();
+      return unlisten;
+    }).catch(() => {
+      if (alive) readTarget();
+      return () => { };
     });
     let closing = false;
     const close = getCurrentWindow().onCloseRequested(async (event) => {
@@ -194,9 +216,20 @@ export function App() {
       window.clearTimeout(timer.current);
       window.clearTimeout(resetTimer.current);
       progress.then((unlisten) => unlisten()).catch(() => { });
+      navigation.then((unlisten) => unlisten()).catch(() => { });
       close.then((unlisten) => unlisten()).catch(() => { });
     };
   }, [flushSettings]);
+
+  useEffect(() => {
+    if (config && section === "dock" && weatherTarget) {
+      const target = document.getElementById("weather-settings");
+      if (target) {
+        target.scrollIntoView({ block: "start" });
+        setWeatherTarget(0);
+      }
+    }
+  }, [!!config, section, weatherTarget]);
 
   // Shows the change at once and saves the latest value shortly after, so a
   // slider drag does not write the file on every pixel.
@@ -410,7 +443,10 @@ export function App() {
                   />
                 </SubRow>
               </Card>
-              <WallpaperGallery texts={t} onApplied={setWallpaper} />
+              <WallpaperGallery texts={t} onApplied={(image) => {
+                wallpaperRevision.current += 1;
+                setWallpaper(image);
+              }} />
             </>
           ) : section === "dock" ? (
             <>
@@ -552,7 +588,9 @@ export function App() {
                   />
                 </Row>
               </Card>
-              <WeatherSettings config={config} texts={t} onChange={update} />
+              <div id="weather-settings">
+                <WeatherSettings config={config} texts={t} onChange={update} />
+              </div>
               <Card>
                 <FeatureTiles
                   label={t.dockItems}

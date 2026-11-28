@@ -120,7 +120,7 @@ pub struct Config {
     pub menu_bar_all_displays: bool,
     /// Opt-in peripheral monitoring. Off means no accessory reader or queries.
     pub accessory_battery: bool,
-    /// Opt-in weather card; off means no weather requests or resources.
+    /// Weather card; enabled by default.
     pub weather: bool,
     /// A coarse Windows fix obtained by Settings with foreground consent.
     pub weather_location: Option<WeatherLocation>,
@@ -532,7 +532,7 @@ impl Default for Config {
             menu_bar_all_displays: true,
             menu_bar_clock_target: None,
             accessory_battery: false,
-            weather: false,
+            weather: true,
             weather_location: None,
             weather_auto_city: None,
             weather_location_mode: WeatherLocationMode::Auto,
@@ -757,9 +757,12 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn weather_is_opt_in_and_saves_only_a_valid_coarse_fix() -> Result<(), serde_json::Error> {
+    fn weather_is_enabled_by_default_and_saves_only_a_valid_coarse_fix()
+    -> Result<(), serde_json::Error> {
         let older: super::Config = serde_json::from_str("{}")?;
-        assert!(!older.weather && older.weather_location.is_none());
+        assert!(older.weather && older.weather_location.is_none());
+        let disabled: super::Config = serde_json::from_str(r#"{"weather":false}"#)?;
+        assert!(!disabled.weather);
         let location = super::WeatherLocation::from_degrees(38.72237, -9.13931, 1_795_680_000);
         let Some(location) = location else {
             panic!("valid weather coordinate");

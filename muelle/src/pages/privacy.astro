@@ -66,8 +66,9 @@ import { site } from "@/data/site";
 
   <h2>3. Weather and city lookup</h2>
   <p>
-    Weather is off by default. When you enable it, forecasts are requested from Open-Meteo using the coordinates
-    of your selected city or a position obtained from Windows with your permission. Coordinates sent to weather
+    Weather is enabled by default in new configurations. Forecasts are requested from Open-Meteo only after
+    a selected city or a position obtained from Windows with your permission is available. Existing disabled
+    preferences remain disabled. Coordinates sent to weather
     and city lookup services are rounded to two decimal places. This is an approximate location, not anonymous data.
   </p>
   <p>
@@ -95,7 +96,7 @@ import { site } from "@/data/site";
   <h2>During installation</h2>
   <p>
     The interactive installer shows a summary of these connections and a link to this policy. On a fresh installation,
-    you can disable automatic update checks and AI usage before Muelle starts. Weather remains off until enabled;
+    you can disable automatic update checks, AI usage and weather before Muelle starts. Weather needs a city or Windows location permission;
     wallpaper downloads require selecting an image. Updates preserve your existing settings. Silent installations
     preserve an existing configuration or use the normal defaults; administrators can preconfigure network features
     in <code>%APPDATA%\Muelle\config.json</code>.

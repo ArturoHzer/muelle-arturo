@@ -59,7 +59,7 @@ async function fetchReleaseDates(): Promise<Map<string, string>> {
 
 /** Published releases, newest first. Unreleased work stays off the page. */
 export async function getReleases(): Promise<Release[]> {
-  const source = readFileSync(CHANGELOG_PATH, "utf8");
+  const source = readFileSync(CHANGELOG_PATH, "utf8").replace(/\r\n?/g, "\n");
   const dates = await fetchReleaseDates();
   const sections = source.split(/^## \[/m).slice(1);
 

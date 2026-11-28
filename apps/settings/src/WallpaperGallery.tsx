@@ -36,7 +36,7 @@ export function WallpaperGallery({ texts, onApplied }: { texts: WallpaperTexts; 
     setPending(id);
     setFailed(false);
     try {
-      await applyWallpaper(id, preview);
+      await applyWallpaper(id);
       onApplied(preview);
       if (mounted.current) setSelected(id);
     } catch {

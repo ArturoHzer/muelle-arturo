@@ -427,6 +427,7 @@ pub(crate) enum Outside {
     },
     QuitDock,
     OpenSettings,
+    OpenWeatherSettings,
     OpenAsAdmin(String),
     /// Unpin from the Windows taskbar too (see `pins::unpin_from_taskbar`).
     UnpinFromTaskbar(String),

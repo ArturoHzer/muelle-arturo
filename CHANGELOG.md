@@ -10,7 +10,31 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Enabled-by-default weather completes location setup from foreground Settings.
+  An unconfigured Dock card opens its location controls directly, including when
+  Settings is already open. Initial focus failures retry on real focus, never
+  after denied consent. No weather requests or network watcher before a location
+  is available; existing disabled preferences and manual cities are preserved.
+
+- Settings previews use the current Windows wallpaper, including its local cached
+  image when the original file was removed. Returning to Settings refreshes the
+  preview without polling, and pending reads cannot undo a newly selected wallpaper.
+- The website changelog handles Windows line endings and keeps prepared release
+  notes hidden until GitHub confirms publication.
+
 ### Español
+
+- El clima activo por defecto completa su ubicación desde Ajustes en primer plano.
+  La tarjeta sin configurar abre directamente ese apartado, incluso con Ajustes
+  ya abierto. Recupera fallos iniciales de foco al activarse la ventana, sin repetir
+  permisos denegados. Sin consultas ni observador de red hasta tener ubicación;
+  conserva las preferencias desactivadas y las ciudades manuales.
+
+- Las previews de Ajustes usan el fondo actual de Windows, incluida su copia local
+  cuando el original fue eliminado. Al volver a Ajustes se actualizan sin sondeos,
+  y una lectura pendiente no reemplaza un fondo recién elegido.
+- El changelog de la web interpreta los saltos de línea de Windows y oculta notas
+  de versiones preparadas hasta confirmar su publicación en GitHub.
 
 ## [0.1.27]
 
