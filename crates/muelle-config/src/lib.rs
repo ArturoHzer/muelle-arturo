@@ -64,6 +64,10 @@ pub struct Config {
     /// The screen edge the dock sits on. Bottom by default, as on macOS;
     /// never the top, which belongs to the menu bar.
     pub dock_position: DockPosition,
+    /// Fixed display interface identity; None preserves automatic edge switching.
+    pub dock_monitor: Option<String>,
+    /// Distance from the chosen screen edge, in logical pixels.
+    pub dock_edge_gap: u32,
     pub dock_density: DockDensity,
     pub dock_auto_hide_speed: DockAutoHideSpeed,
     pub show_start: bool,
@@ -331,7 +335,8 @@ pub enum Appearance {
     Auto,
 }
 
-pub const ICON_SIZE_RANGE: (u32, u32) = (32, 96);
+pub const ICON_SIZE_RANGE: (u32, u32) = (24, 96);
+pub const DOCK_EDGE_GAP_RANGE: (u32, u32) = (0, 32);
 pub const MAX_MAGNIFIED_SIZE: u32 = 160;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -463,6 +468,12 @@ impl Config {
     #[must_use]
     pub fn sanitized(mut self) -> Self {
         self.icon_size = self.icon_size.clamp(ICON_SIZE_RANGE.0, ICON_SIZE_RANGE.1);
+        self.dock_edge_gap = self
+            .dock_edge_gap
+            .clamp(DOCK_EDGE_GAP_RANGE.0, DOCK_EDGE_GAP_RANGE.1);
+        self.dock_monitor = self.dock_monitor.filter(|id| {
+            !id.trim().is_empty() && id.len() <= 512 && !id.chars().any(char::is_control)
+        });
         self.magnified_size = self
             .magnified_size
             .clamp(self.icon_size, MAX_MAGNIFIED_SIZE);
@@ -507,6 +518,8 @@ impl Default for Config {
             auto_hide: false,
             smart_hide: true,
             icon_size: 48,
+            dock_monitor: None,
+            dock_edge_gap: 8,
             magnification: true,
             dock_position: DockPosition::Bottom,
             dock_density: DockDensity::Normal,
@@ -1283,6 +1296,29 @@ mod tests {
         save(&path, &Config::default()).ok();
         fs::write(&path, "esto no es json").ok();
         assert!(matches!(load(&path), Err(ConfigError::Parse { .. })));
+    }
+
+    #[test]
+    fn dock_geometry_preferences_preserve_defaults_and_accept_small_icons()
+    -> Result<(), serde_json::Error> {
+        let old: Config = serde_json::from_str("{}")?;
+        assert_eq!(old.dock_edge_gap, 8);
+        assert!(old.dock_monitor.is_none());
+        let config: Config =
+            serde_json::from_str(r#"{"iconSize":24,"dockEdgeGap":999,"dockMonitor":"device-b"}"#)?;
+        let config = config.sanitized();
+        assert_eq!(config.icon_size, 24);
+        assert_eq!(config.dock_edge_gap, 32);
+        let saved: Config = serde_json::from_str(&serde_json::to_string(&config)?)?;
+        assert_eq!(saved.dock_monitor.as_deref(), Some("device-b"));
+        assert_eq!((saved.icon_size, saved.dock_edge_gap), (24, 32));
+        let empty = Config {
+            dock_monitor: Some(" \n".into()),
+            ..Config::default()
+        }
+        .sanitized();
+        assert!(empty.dock_monitor.is_none());
+        Ok(())
     }
 
     #[test]

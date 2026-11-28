@@ -10,6 +10,12 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Dock preferences add a 0–32 px screen-edge distance (8 px by default),
+  a fixed-display selector and a 24 px minimum icon size. Automatic display
+  behavior remains the default. A disconnected chosen display temporarily uses
+  the primary one without forgetting the preference; reconnects follow Windows
+  display events. Gap-aware input and hiding keep the edge-to-Dock path usable.
+
 - Enabled-by-default weather completes location setup from foreground Settings.
   An unconfigured Dock card opens its location controls directly, including when
   Settings is already open. Initial focus failures retry on real focus, never
@@ -23,6 +29,12 @@ copia la sección de la versión que se publica a la release de GitHub.
   notes hidden until GitHub confirms publication.
 
 ### Español
+
+- Ajustes del Dock incorpora distancia al borde de 0–32 px (8 px por defecto),
+  elección de pantalla fija y tamaño mínimo de iconos de 24 px. Conserva la
+  pantalla automática por defecto; si la elegida se desconecta, usa la principal
+  sin olvidar la preferencia. Responde a eventos de Windows al reconectarla y
+  mantiene el recorrido de hover y ocultación al cambiar la distancia al borde.
 
 - El clima activo por defecto completa su ubicación desde Ajustes en primer plano.
   La tarjeta sin configurar abre directamente ese apartado, incluso con Ajustes

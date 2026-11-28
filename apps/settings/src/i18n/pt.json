@@ -1,4 +1,9 @@
 {
+  "dockMonitor": "Tela",
+  "dockMonitorAutomatic": "Automática",
+  "dockMonitorPrimary": "Principal",
+  "dockMonitorDisconnected": "Tela escolhida (desconectada)",
+  "dockEdgeGap": "Distância da borda",
   "dock": "Dock",
   "dockDensity": "Espaçamento",
   "dockDensityCompact": "Compacto",

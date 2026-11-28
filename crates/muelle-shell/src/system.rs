@@ -1,4 +1,5 @@
 use std::mem::size_of;
+pub mod displays;
 
 use windows::{
     Win32::{

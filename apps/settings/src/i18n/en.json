@@ -1,4 +1,9 @@
 {
+  "dockMonitor": "Display",
+  "dockMonitorAutomatic": "Automatic",
+  "dockMonitorPrimary": "Primary",
+  "dockMonitorDisconnected": "Selected display (disconnected)",
+  "dockEdgeGap": "Distance from edge",
   "dock": "Dock",
   "dockDensity": "Spacing",
   "dockDensityCompact": "Compact",

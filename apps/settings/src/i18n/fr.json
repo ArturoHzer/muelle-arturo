@@ -1,4 +1,9 @@
 {
+  "dockMonitor": "Écran",
+  "dockMonitorAutomatic": "Automatique",
+  "dockMonitorPrimary": "Principal",
+  "dockMonitorDisconnected": "Écran choisi (déconnecté)",
+  "dockEdgeGap": "Distance du bord",
   "dock": "Dock",
   "dockDensity": "Espacement",
   "dockDensityCompact": "Compact",

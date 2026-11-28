@@ -163,6 +163,47 @@ pub(in crate::app) fn queue() -> windows::core::Result<windows::System::Dispatch
 
 #[test]
 #[ignore = "Own hidden windows and edge observer only; no taskbar, focus or settings changes"]
+fn native_fixed_display_is_retained_in_all_hiding_modes_and_rejects_other_edges() -> Result<()> {
+    use windows::Win32::{Foundation::RECT, UI::WindowsAndMessaging::GetForegroundWindow};
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    let foreground = unsafe { GetForegroundWindow() };
+    let primary = RECT {
+        left: -33000,
+        top: -33000,
+        right: -30000,
+        bottom: -30000,
+    };
+    let chosen = RECT {
+        left: -30000,
+        right: -27000,
+        ..primary
+    };
+    app.config.menu_bar = false;
+    app.config.dock_monitor = Some("chosen-monitor".into());
+    for (automatic, intelligent) in [(false, false), (true, false), (false, true)] {
+        app.config.auto_hide = automatic;
+        app.config.smart_hide = intelligent;
+        app.dock_display = Some(chosen);
+        app.configure_edge_watcher(vec![primary, chosen]);
+        assert_eq!(app.dock_display, Some(chosen));
+        app.reveal_dock(
+            POINT {
+                x: primary.left + 100,
+                y: primary.bottom - 1,
+            },
+            primary,
+        )?;
+        assert_eq!(app.dock_display, Some(chosen));
+        assert_eq!(app.edge_watch.is_some(), automatic || intelligent);
+    }
+    assert_eq!(unsafe { GetForegroundWindow() }, foreground);
+    Ok(())
+}
+
+#[test]
+#[ignore = "Own hidden windows and edge observer only; no taskbar, focus or settings changes"]
 fn native_single_monitor_hiding_keeps_an_independent_reveal_observer() -> Result<()> {
     use muelle_config::DockPosition;
     use windows::Win32::{Foundation::RECT, UI::WindowsAndMessaging::GetForegroundWindow};

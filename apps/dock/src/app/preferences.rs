@@ -187,7 +187,8 @@ impl App {
         let hiding_changed = config.auto_hide != self.config.auto_hide
             || config.smart_hide != self.config.smart_hide;
         let workspaces_changed = config.show_other_workspaces != self.config.show_other_workspaces;
-        let moved = config.dock_position != self.config.dock_position;
+        let moved = config.dock_position != self.config.dock_position
+            || config.dock_monitor != self.config.dock_monitor;
         apply_explorer_pin(&mut self.roster, config.pin_explorer);
         self.slide.omega = config.dock_auto_hide_speed.omega();
         // Turned always visible (or the mascot turned on with it): hello.

@@ -141,7 +141,7 @@ impl App {
 
     pub(super) fn dock_monitor(&self) -> Option<Monitor> {
         self.dock_display
-            .filter(|_| self.config.hides_automatically())
+            .filter(|_| self.config.hides_automatically() || self.config.dock_monitor.is_some())
             .and_then(|screen| {
                 monitor_at(POINT {
                     x: screen.left + (screen.right - screen.left) / 2,
@@ -156,6 +156,12 @@ impl App {
     /// Runs after a settings change and after the displays change (Windows+P,
     /// a monitor plugged in or out, a new arrangement).
     pub(super) fn apply_edge_settings(&mut self) {
+        if let Some(id) = &self.config.dock_monitor {
+            let displays = muelle_shell::system::displays::connected();
+            self.dock_display = muelle_shell::system::displays::selected(&displays, id)
+                .or_else(primary_monitor)
+                .map(|monitor| monitor.screen);
+        }
         self.configure_edge_watcher(monitor_rects());
     }
 
@@ -167,9 +173,15 @@ impl App {
                 monitors.len()
             ));
         }
-        self.dock_display = remembered.filter(|_| self.config.hides_automatically());
+        self.dock_display = remembered
+            .filter(|_| self.config.hides_automatically() || self.config.dock_monitor.is_some());
         let screens = if self.config.hides_automatically() {
             monitors
+                .into_iter()
+                .filter(|screen| {
+                    self.config.dock_monitor.is_none() || Some(*screen) == self.dock_display
+                })
+                .collect()
         } else {
             Vec::new()
         };
@@ -260,7 +272,9 @@ impl App {
             .into_iter()
             .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) < 0 });
         // Why the dock stays away, if it does.
-        let refused = if !self.config.hides_automatically() {
+        let refused = if self.config.dock_monitor.is_some() && self.dock_display != Some(screen) {
+            Some("pantalla no seleccionada")
+        } else if !self.config.hides_automatically() {
             Some("no se oculta")
         } else if self.hovering {
             Some("puntero sobre el dock")

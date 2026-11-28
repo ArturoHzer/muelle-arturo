@@ -91,7 +91,8 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
         case "get_config": return { ...loaded };
         case "settings_target": { const target = settingsTarget; settingsTarget = null; return target; }
         case "get_autostart": return false;
-        case "windows_preferences": return { animations: true };
+        case "windows_preferences": return { animations: true,
+          displays: typeof galleryNative.displays === "function" ? galleryNative.displays() : galleryNative.displays ?? [] };
         case "wallpaper_preview": return galleryNative.preview?.() ?? null;
         case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
         case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
@@ -540,6 +541,48 @@ test("confirming reset cancels its old confirmation timer", async () => {
     view.button(texts.en.resetButton);
     assert.equal([...view.timers.values()].filter((timer) => timer.delay === 4000).length, 1);
   } finally { unmount(); }
+});
+
+test("Dock display and edge distance choices save independently and allow 24px icons", async () => {
+  const displays = [
+    { id: "monitor-a", name: "Panel", width: 1920, height: 1080, primary: true },
+    { id: "monitor-b", name: "External", width: 2560, height: 1440, primary: false },
+  ];
+  const view = fixture("dock", { dockMonitor: null, dockEdgeGap: 8 }, undefined, { displays });
+  const cleanup = await view.mount();
+  try {
+    const html = renderToStaticMarkup(view.body());
+    assert.ok(html.includes("External"));
+    assert.ok(html.includes('min="24"'));
+    view.change(texts.en.dockMonitor, "monitor-b");
+    view.change(texts.en.dockEdgeGap, 32);
+    view.change(texts.en.size, 24);
+    view.fire(60); await settle();
+    assert.deepEqual(view.calls, [{ dockMonitor: "monitor-b", dockEdgeGap: 32, iconSize: 24 }]);
+    view.change(texts.en.dockMonitor, "");
+    view.fire(60); await settle();
+    assert.deepEqual(view.calls.at(-1), { dockMonitor: null });
+  } finally { cleanup(); }
+});
+
+test("a disconnected Dock display stays selected and refreshes only on focus", async () => {
+  let connected = [];
+  let reads = 0;
+  const view = fixture("dock", { dockMonitor: "monitor-b", dockEdgeGap: 8 }, undefined,
+    { displays: () => { reads++; return connected; } });
+  const cleanup = await view.mount();
+  try {
+    assert.ok(renderToStaticMarkup(view.body()).includes(texts.en.dockMonitorDisconnected));
+    connected = [{ id: "MONITOR-B", name: "External", width: 2560, height: 1440, primary: true }];
+    await view.focus();
+    const html = renderToStaticMarkup(view.body());
+    assert.ok(!html.includes(texts.en.dockMonitorDisconnected));
+    const select = [...elements(view.body())].find((node) => node.props.label === texts.en.dockMonitor && node.props.options);
+    assert.equal(select?.props.value, "MONITOR-B");
+    assert.deepEqual(view.calls, []);
+    assert.equal(reads, 2);
+    assert.equal(view.timers.size, 0);
+  } finally { cleanup(); }
 });
 
 test("dock choices save only the selected preferences and preserve icon size", async () => {

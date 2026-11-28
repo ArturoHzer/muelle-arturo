@@ -63,13 +63,35 @@ async fn set_config(
 #[serde(rename_all = "camelCase")]
 struct WindowsPreferences {
     animations: bool,
+    displays: Vec<DisplayChoice>,
+}
+
+#[derive(Serialize)]
+struct DisplayChoice {
+    id: String,
+    name: String,
+    width: i32,
+    height: i32,
+    primary: bool,
 }
 
 #[tauri::command]
-fn windows_preferences() -> WindowsPreferences {
-    WindowsPreferences {
+async fn windows_preferences() -> Result<WindowsPreferences, String> {
+    tauri::async_runtime::spawn_blocking(|| WindowsPreferences {
         animations: muelle_shell::system::animations_enabled(),
-    }
+        displays: muelle_shell::system::displays::connected()
+            .into_iter()
+            .map(|display| DisplayChoice {
+                id: display.id,
+                name: display.name,
+                width: display.monitor.screen.right - display.monitor.screen.left,
+                height: display.monitor.screen.bottom - display.monitor.screen.top,
+                primary: display.primary,
+            })
+            .collect(),
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// The page of Windows Settings with that switch: "Animation effects" on

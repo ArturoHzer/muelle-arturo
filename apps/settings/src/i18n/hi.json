@@ -1,4 +1,9 @@
 {
+  "dockMonitor": "डिस्प्ले",
+  "dockMonitorAutomatic": "स्वचालित",
+  "dockMonitorPrimary": "मुख्य",
+  "dockMonitorDisconnected": "चुना गया डिस्प्ले (डिस्कनेक्ट)",
+  "dockEdgeGap": "किनारे से दूरी",
   "dock": "डॉक",
   "dockDensity": "अंतराल",
   "dockDensityCompact": "सघन",

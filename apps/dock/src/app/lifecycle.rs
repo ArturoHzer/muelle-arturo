@@ -209,6 +209,17 @@ pub fn run() -> Result<()> {
         let roster = roster_from(&config);
         let auto_hide = config.auto_hide;
         let slide_omega = config.dock_auto_hide_speed.omega();
+        // Resolve before the first composition, so a fixed secondary display
+        // never flashes the Dock on the primary during startup.
+        let dock_display = config
+            .dock_monitor
+            .as_deref()
+            .and_then(|id| {
+                let displays = muelle_shell::system::displays::connected();
+                muelle_shell::system::displays::selected(&displays, id)
+                    .or_else(muelle_shell::system::primary_monitor)
+            })
+            .map(|monitor| monitor.screen);
         let mut app = App {
             visual,
             input,
@@ -266,7 +277,7 @@ pub fn run() -> Result<()> {
             snapshots: Vec::new(),
             menubar: None,
             edge_watch: None,
-            dock_display: None,
+            dock_display,
             names: HashMap::new(),
             calmed: Vec::new(),
             started: false,

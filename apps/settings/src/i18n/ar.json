@@ -1,4 +1,9 @@
 {
+  "dockMonitor": "الشاشة",
+  "dockMonitorAutomatic": "تلقائي",
+  "dockMonitorPrimary": "الرئيسية",
+  "dockMonitorDisconnected": "الشاشة المحددة (غير متصلة)",
+  "dockEdgeGap": "المسافة من الحافة",
   "dock": "Dock",
   "dockDensity": "التباعد",
   "dockDensityCompact": "مضغوط",

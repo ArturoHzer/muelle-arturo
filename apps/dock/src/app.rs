@@ -551,6 +551,7 @@ struct Bounce {
 /// State that determines the scene; recomposition is unnecessary if it is unchanged.
 #[derive(PartialEq)]
 struct StageKey {
+    edge_gap: u32,
     screen: RECT,
     /// The screen edge the dock sits on.
     edge: DockEdge,

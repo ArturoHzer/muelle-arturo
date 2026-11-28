@@ -27,6 +27,8 @@ export interface Config {
   magnification: boolean;
   magnifiedSize: number;
   dockPosition: DockPosition;
+  dockMonitor: string | null;
+  dockEdgeGap: number;
   dockDensity: DockDensity;
   dockAutoHideSpeed: DockAutoHideSpeed;
   showStart: boolean;
@@ -74,7 +76,8 @@ export interface Config {
   shortcutsFolder: string | null;
 }
 
-export const ICON_SIZE = { min: 32, max: 96 } as const;
+export const ICON_SIZE = { min: 24, max: 96 } as const;
+export const DOCK_EDGE_GAP = { min: 0, max: 32 } as const;
 export const MAX_MAGNIFIED_SIZE = 160;
 
 export const loadConfig = () => invoke<Config>("get_config");
@@ -85,6 +88,7 @@ export const getAutostart = () => invoke<boolean>("get_autostart");
 /** Current Windows values for display only; never merge these into Config. */
 export interface WindowsPreferences {
   animations: boolean;
+  displays: { id: string; name: string; width: number; height: number; primary: boolean }[];
 }
 
 let windowsPreferencesRequest: Promise<WindowsPreferences> | undefined;

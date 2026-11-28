@@ -16,6 +16,7 @@ import {
   type UpdateInfo,
   type WindowsPreferences,
   ICON_SIZE,
+  DOCK_EDGE_GAP,
   MAX_MAGNIFIED_SIZE,
   checkUpdate,
   defaultConfig,
@@ -312,6 +313,18 @@ export function App() {
       .catch(() => setFailed(true));
   };
   const ownMenuBarTheme = config.menuBarAppearance != null;
+  const displays = windowsPreferences?.displays ?? [];
+  const selectedDisplay = displays.find((display) => display.id.toLowerCase() === config.dockMonitor?.toLowerCase());
+  const monitorChoices = [
+    { value: "", label: t.dockMonitorAutomatic },
+    ...displays.map((display, index) => ({
+      value: display.id,
+      label: `${index + 1} · ${display.name} · ${display.width} × ${display.height}${display.primary ? ` · ${t.dockMonitorPrimary}` : ""}`,
+    })),
+  ];
+  if (config.dockMonitor && !selectedDisplay) {
+    monitorChoices.push({ value: config.dockMonitor, label: t.dockMonitorDisconnected });
+  }
   const themeChoices = THEMES.map((theme) => ({
     value: theme,
     label: themeName(t, theme),
@@ -461,6 +474,15 @@ export function App() {
                   ]}
                   onChange={(dockPosition) => update({ dockPosition })}
                 />
+                <Row label={t.dockMonitor}>
+                  <Select label={t.dockMonitor} value={selectedDisplay?.id ?? config.dockMonitor ?? ""}
+                    options={monitorChoices} onChange={(dockMonitor) => update({ dockMonitor: dockMonitor || null })} />
+                </Row>
+                <Row label={t.dockEdgeGap}>
+                  <Slider label={t.dockEdgeGap} value={config.dockEdgeGap ?? 8}
+                    min={DOCK_EDGE_GAP.min} max={DOCK_EDGE_GAP.max}
+                    onChange={(dockEdgeGap) => update({ dockEdgeGap })} />
+                </Row>
                 <Row label={t.size}>
                   <Slider
                     label={t.size}
