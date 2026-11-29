@@ -8,7 +8,20 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ## [Unreleased]
 
+## [0.1.28]
+
 ### English
+
+- The media panel follows the player that most recently starts playback. Paused
+  apps do not take over, and header arrows select another player without changing
+  playback. Transport and seeking stay scoped to the displayed session.
+
+- Custom popups use Windows' native blurred backdrop with a single translucent
+  tint, without an additional luminosity effect that makes them appear opaque.
+  Weather, media, AI usage, volume, context menus, groups and window previews share
+  the material; Frosted, Clear and Liquid Glass retain their differences and the
+  owner's light/dark palette. No extra shaders, captures or timers; disabled
+  transparency and energy saver keep the solid fallback.
 
 - Dock preferences add a 0–32 px screen-edge distance (8 px by default),
   a fixed-display selector and a 24 px minimum icon size. Automatic display
@@ -29,6 +42,17 @@ copia la sección de la versión que se publica a la release de GitHub.
   notes hidden until GitHub confirms publication.
 
 ### Español
+
+- El panel multimedia sigue al reproductor que empieza a sonar más recientemente.
+  Las apps pausadas no lo reemplazan; las flechas de la cabecera permiten elegir
+  otro sin cambiar la reproducción. Los controles actúan solo sobre el mostrado.
+
+- Los popups usan el fondo desenfocado nativo de Windows con un único tinte
+  translúcido, sin el efecto adicional de luminosidad que los hacía parecer opacos.
+  Clima, multimedia, IA, volumen, menús, grupos y previews comparten el material;
+  Esmerilado, Transparente y Liquid Glass conservan sus diferencias y la paleta de
+  su superficie de origen. Sin shaders, capturas ni temporizadores adicionales;
+  sin transparencia o con ahorro de energía se mantiene la alternativa sólida.
 
 - Ajustes del Dock incorpora distancia al borde de 0–32 px (8 px por defecto),
   elección de pantalla fija y tamaño mínimo de iconos de 24 px. Conserva la

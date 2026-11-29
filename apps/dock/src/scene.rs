@@ -40,8 +40,8 @@ pub struct Theme {
     tint: Color,
     /// A neutral, static optical coating; no capture, shader or animation loop.
     lens: bool,
-    /// Folders and window cards hold text: a clear dock still gets a
-    /// panel that keeps it readable.
+    /// Shared text-panel tint over the native blurred backdrop,
+    /// with a denser frosted preset and a lighter clear/liquid coating.
     panel_tint: Color,
     /// Top of the light that falls on the glass, fading by the middle.
     sheen: u8,
@@ -115,15 +115,16 @@ impl Theme {
             (Material::LiquidGlass, true) => (76, [245, 95, 25, 220]),
             (Material::LiquidGlass, false) => (60, [220, 70, 20, 185]),
         };
-        let panel_tint = match material {
-            // Text-bearing panels keep a denser surface than the icon-only
-            // dock. Reducing the dock's tint must not wash out popup content.
-            Material::Frosted if light => pick(rgba(250, 251, 253, 212), tint),
-            Material::Frosted => pick(rgba(30, 34, 42, 212), tint),
-            Material::Clear => pick(rgba(24, 24, 28, 150), tint),
-            Material::LiquidGlass if light => pick(rgba(245, 249, 255, 208), tint),
-            Material::LiquidGlass => pick(rgba(26, 32, 42, 208), tint),
-            _ => tint,
+        let panel_tint = match (material, light) {
+            // A single translucent coating over the native blur. Do not add
+            // another luminosity/tint layer: it makes these panels look solid.
+            (Material::Standard, true) => pick(rgba(246, 246, 248, 140), tint),
+            (Material::Standard, false) => pick(rgba(40, 40, 44, 128), tint),
+            (Material::Frosted, true) => pick(rgba(246, 248, 252, 160), tint),
+            (Material::Frosted, false) => pick(rgba(38, 42, 50, 148), tint),
+            (Material::Clear, _) => pick(rgba(24, 24, 28, 112), tint),
+            (Material::LiquidGlass, true) => pick(rgba(245, 249, 255, 132), tint),
+            (Material::LiquidGlass, false) => pick(rgba(26, 32, 42, 120), tint),
         };
         Self {
             light,
@@ -210,31 +211,17 @@ impl Theme {
         }
     }
 
-    /// Uses the context menu tint with the same rim and sheen as the window picker.
-    fn for_popup(light: bool, glass: bool) -> Self {
-        let tint = crate::menu::popup_tint(!light, glass);
-        Self {
-            tint,
-            panel_tint: tint,
-            ..Self::new(Look {
-                material: Material::Standard,
-                light,
-                glass,
-            })
-        }
-    }
-
-    /// Popups inherit their surface owner's complete material. Auto/light/dark keep the
-    /// shared context-menu palette; explicit materials keep their coating and
-    /// denser text-panel tint, including the solid energy-saver fallback.
+    /// All custom popups share the owner's material and text-panel translucency.
+    /// No second context-menu palette; Windows' solid fallback is preserved.
     pub(crate) fn for_popup_look(look: Look) -> Self {
-        match look.material {
-            Material::Standard => Self::for_popup(look.light, look.glass),
-            _ => Self::new(look),
+        let theme = Self::new(look);
+        Self {
+            tint: theme.panel_tint,
+            ..theme
         }
     }
 
-    /// A fixed-size panel using the dock's backdrop, tint, sheen and rim.
+    /// A fixed-size blurred panel using the owner's tint, coating and rim.
     pub fn panel(
         &self,
         gfx: &Gfx,
@@ -245,6 +232,8 @@ impl Theme {
         let stroke = scale.max(1.0);
         let panel = Self {
             tint: self.panel_tint,
+            // Keep the native blur visible without a second milky coating.
+            sheen: if self.lens { self.sheen } else { 0 },
             ..*self
         };
         let material = GlassSurface::build(gfx, panel, radius, stroke, DockEdge::Bottom)?;
@@ -279,21 +268,23 @@ impl GlassSurface {
         outline.SetCornerRadius(v2(radius, radius))?;
         glass.SetClip(&c.CreateGeometricClipWithGeometry(&outline)?)?;
 
-        let sheen = c.CreateLinearGradientBrush()?;
-        let (start, end) = reflection_axis(if theme.lens { edge } else { DockEdge::Bottom });
-        sheen.SetStartPoint(start)?;
-        sheen.SetEndPoint(end)?;
-        let stops = sheen.ColorStops()?;
-        stops.Append(
-            &c.CreateColorGradientStopWithOffsetAndColor(0.0, rgba(255, 255, 255, theme.sheen))?,
-        )?;
-        let falloff = if theme.lens { 0.22 } else { 0.55 };
-        stops.Append(
-            &c.CreateColorGradientStopWithOffsetAndColor(falloff, rgba(255, 255, 255, 0))?,
-        )?;
-
         let mut fills = theme.fills_on(gfx, edge)?;
-        fills.push(sheen.cast()?);
+        if theme.sheen > 0 {
+            let sheen = c.CreateLinearGradientBrush()?;
+            let (start, end) = reflection_axis(if theme.lens { edge } else { DockEdge::Bottom });
+            sheen.SetStartPoint(start)?;
+            sheen.SetEndPoint(end)?;
+            let stops = sheen.ColorStops()?;
+            stops.Append(&c.CreateColorGradientStopWithOffsetAndColor(
+                0.0,
+                rgba(255, 255, 255, theme.sheen),
+            )?)?;
+            let falloff = if theme.lens { 0.22 } else { 0.55 };
+            stops.Append(
+                &c.CreateColorGradientStopWithOffsetAndColor(falloff, rgba(255, 255, 255, 0))?,
+            )?;
+            fills.push(sheen.cast()?);
+        }
         for brush in &fills {
             let fill = c.CreateSpriteVisual()?;
             fill.SetRelativeSizeAdjustment(v2(1.0, 1.0))?;

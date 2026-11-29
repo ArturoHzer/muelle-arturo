@@ -442,6 +442,7 @@ struct VolumeTrack {
 enum IslandAction {
     Toggle(Island),
     Media(MediaControl),
+    Player(u64),
     Volume(VolumeTrack),
     Seek(Span),
     Mute,
@@ -2532,6 +2533,13 @@ impl MenuBar {
                     }
                     return self.progress_tick(gfx);
                 }
+                IslandAction::Player(id) => {
+                    self.cancel_progress();
+                    if let Some(media) = &self.media {
+                        media.select(id);
+                    }
+                    return Ok(());
+                }
                 IslandAction::Volume(_) | IslandAction::Seek(_) => return Ok(()), // Handled on press/drag.
                 IslandAction::Mute => {
                     if let Some(audio) = &mut self.audio {
@@ -3756,18 +3764,76 @@ impl MenuBar {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
         let ink = geometry.ink();
-        add_panel_text(
-            gfx,
-            layers,
-            strings::text().media_title,
-            px(26.0),
-            px(15.0),
+        let selected = track
+            .players
+            .iter()
+            .position(|player| player.id == track.player);
+        let source = selected.map(|index| {
+            let name = &track.players[index].name;
+            let name = if name.is_empty() {
+                strings::text().media_title
+            } else {
+                name
+            };
+            if track.players.len() > 1 {
+                format!("{name} · {}/{}", index + 1, track.players.len())
+            } else {
+                name.to_owned()
+            }
+        });
+        let multiple = track.players.len() > 1;
+        let label = gfx.text_brush_fitted(
+            source.as_deref().unwrap_or(strings::text().media_title),
             geometry.scale,
             12.5,
             true,
             ink,
-            0.88,
+            geometry.width - px(if multiple { 156.0 } else { 78.0 }),
         )?;
+        add_visual(
+            c,
+            layers,
+            &label.brush.cast()?,
+            px(26.0),
+            px(15.0),
+            label.width,
+            label.height,
+        )?
+        .SetOpacity(0.88)?;
+        for (direction, glyph, right) in [(-1, '\u{E76B}', 114.0), (1, '\u{E76C}', 82.0)] {
+            if let Some(id) = track.adjacent_player(direction) {
+                let x = geometry.width - px(right);
+                let size = px(28.0);
+                add_rounded_box(
+                    c,
+                    layers,
+                    x,
+                    px(9.0),
+                    size,
+                    size,
+                    px(7.0),
+                    geometry.control_fill(),
+                    Some(geometry.border()),
+                )?;
+                let symbol = gfx.glyph_brush(&[(glyph, 0.75)], geometry.scale, ink)?;
+                add_visual(
+                    c,
+                    layers,
+                    &symbol.brush.cast()?,
+                    x + (size - symbol.width) / 2.0,
+                    px(9.0) + (size - symbol.height) / 2.0,
+                    symbol.width,
+                    symbol.height,
+                )?;
+                self.island_hits.push(geometry.hit(
+                    x,
+                    px(9.0),
+                    size,
+                    size,
+                    IslandAction::Player(id),
+                ));
+            }
+        }
         let chevron = gfx.glyph_brush(&[('', 0.72)], geometry.scale, ink)?;
         let x = geometry.width - px(22.0) - chevron.width;
         add_visual(
@@ -6261,6 +6327,25 @@ mod island_tests {
         look.status = bar.status;
         look.panel = Some(Island::Music);
         look.track = Some(Track::test_fixture());
+        let track = look.track.as_mut().context("player selector fixture")?;
+        track.player = 1;
+        track.players = vec![
+            media::Player {
+                id: 1,
+                name: "A very long player name · مشغل الموسيقى".into(),
+                playing: true,
+            },
+            media::Player {
+                id: 2,
+                name: "Browser".into(),
+                playing: false,
+            },
+            media::Player {
+                id: 3,
+                name: "Video".into(),
+                playing: true,
+            },
+        ];
         for style in [IslandStyle::Notch, IslandStyle::Bubble] {
             look.widgets.island_style = style;
             for scale in [1.0, 1.25, 1.5, 2.0] {
@@ -6274,6 +6359,32 @@ mod island_tests {
                     look.light = light;
                     look.glass = glass;
                     bar.build(&gfx, &look)?;
+                    let selector: Vec<_> = bar
+                        .island_hits
+                        .iter()
+                        .filter_map(|hit| {
+                            if let IslandAction::Player(id) = hit.action {
+                                Some((id, hit.bounds))
+                            } else {
+                                None
+                            }
+                        })
+                        .collect();
+                    assert_eq!(
+                        selector.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+                        [3, 2]
+                    );
+                    for (_, (left, top, right, bottom)) in selector {
+                        assert!(left >= bar.panel_span.left && right <= bar.panel_span.right);
+                        assert!(
+                            top >= (HEIGHT + PANEL_GAP) * scale
+                                && bottom < (HEIGHT + PANEL_GAP + 46.0) * scale
+                        );
+                        assert!(!bar.island_hits.iter().any(|hit| {
+                            matches!(hit.action, IslandAction::Media(_))
+                                && hit.at((left + right) / 2.0, (top + bottom) / 2.0)
+                        }));
+                    }
                     assert!(bar.cover.is_some());
                     assert!(bar.progress_controls.is_some());
                     let capsule = bar
@@ -6488,9 +6599,16 @@ mod island_tests {
                 .iter()
                 .any(|hit| matches!(hit.action, IslandAction::Volume(_) | IslandAction::Mute))
         );
-        look.track.as_mut().context("track")?.timeline = None;
+        let track = look.track.as_mut().context("track")?;
+        track.timeline = None;
+        track.players.truncate(1);
         bar.apply_look(&gfx, look)?;
         assert!(bar.progress_controls.is_none() && !bar.progress_timer);
+        assert!(
+            !bar.island_hits
+                .iter()
+                .any(|hit| matches!(hit.action, IslandAction::Player(_)))
+        );
         Ok(())
     }
 
