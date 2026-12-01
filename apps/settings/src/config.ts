@@ -14,7 +14,7 @@ export type Appearance = "auto" | "light" | "dark" | "frosted" | "clear" | "liqu
 export interface WeatherLocation { latitudeE2: number; longitudeE2: number; updatedAt: number }
 export interface LocatedWeather extends WeatherLocation { city?: WeatherCity | null }
 export type WeatherLocationMode = "auto" | "city";
-export interface WeatherCity { label: string; latitudeE2: number; longitudeE2: number }
+export interface WeatherCity { label: string; latitudeE2: number; longitudeE2: number; timezone?: string | null }
 
 /** Mirrors `muelle_config::Config`. */
 export interface Config {

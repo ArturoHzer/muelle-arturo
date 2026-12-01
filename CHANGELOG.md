@@ -8,6 +8,22 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ## [Unreleased]
 
+### English
+
+- Weather automatically falls back to MET Norway during temporary Open-Meteo
+  failures, with independent provider cooldowns, a bounded persistent cache and
+  conditional requests. No API key, parallel requests or extra background timer.
+  Manual city lookups retain their time zone; unavailable backup fields remain
+  absent instead of being estimated. Weather source credits and privacy are updated.
+
+### Español
+
+- El clima usa MET Norway como respaldo ante fallos temporales de Open-Meteo,
+  con pausas por proveedor, caché persistente acotada y consultas condicionales.
+  Sin API key, peticiones paralelas ni temporizadores adicionales. Las ciudades
+  elegidas conservan su zona horaria; los campos ausentes del respaldo no se
+  inventan. Se actualizan los créditos y la política de privacidad.
+
 ## [0.1.28]
 
 ### English

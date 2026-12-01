@@ -353,6 +353,9 @@ pub struct WeatherCity {
     pub label: String,
     pub latitude_e2: i32,
     pub longitude_e2: i32,
+    /// IANA zone from the city lookup, when available. Older saved cities remain valid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
 }
 
 impl std::fmt::Debug for WeatherCity {
@@ -368,6 +371,7 @@ impl WeatherCity {
             label,
             latitude_e2,
             longitude_e2,
+            timezone: None,
         };
         city.valid().then_some(city)
     }
@@ -747,6 +751,7 @@ mod tests {
             label: "Lima, Perú".into(),
             latitude_e2: -1205,
             longitude_e2: -7704,
+            timezone: None,
         });
         assert_eq!(config.weather_coordinates(), automatic);
         assert!(config.selected_weather_city().is_none());

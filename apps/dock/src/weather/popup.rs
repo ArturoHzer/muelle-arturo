@@ -209,12 +209,11 @@ impl Popup {
                 let current = self
                     .days
                     .iter()
-                    .position(|t| Some(*t) == self.selection.day)
-                    .unwrap_or(0);
+                    .position(|t| Some(*t) == self.selection.day);
                 let next = if event == NEXT_DAY {
-                    (current + 1).min(self.days.len().saturating_sub(1))
+                    current.map_or(0, |i| (i + 1).min(self.days.len().saturating_sub(1)))
                 } else {
-                    current.saturating_sub(1)
+                    current.unwrap_or(0).saturating_sub(1)
                 };
                 Some(Hit::Day(next))
             }

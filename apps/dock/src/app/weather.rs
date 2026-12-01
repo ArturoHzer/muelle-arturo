@@ -31,6 +31,24 @@ pub(super) const TIMER: usize = 21;
 const SOURCE: u32 = 1;
 const SETTINGS: u32 = 2;
 const DISABLE: u32 = 3;
+const MET_SOURCE: u32 = 4;
+
+fn windows_weather_timezone() -> Option<String> {
+    use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize};
+    // SAFETY: Initialize only this worker's apartment and balance success on
+    // every path. The Calendar never leaves the worker or accesses location.
+    unsafe {
+        RoInitialize(RO_INIT_MULTITHREADED).ok()?;
+    }
+    let zone = windows::Globalization::Calendar::new()
+        .and_then(|c| c.GetTimeZone())
+        .ok()
+        .map(|z| z.to_string());
+    unsafe {
+        RoUninitialize();
+    }
+    zone
+}
 
 fn disable_weather(path: &std::path::Path) -> Result<()> {
     muelle_config::update_preferences(
@@ -55,6 +73,9 @@ pub(super) struct State {
         Option<WeatherCity>,
     )>,
     mailbox: Mailbox,
+    // Lazy circuit/cache survives toggles; only the single bounded
+    // worker locks it. Rendering never waits on network or disk.
+    router: Arc<Mutex<Option<muelle_weather::Router>>>,
     pub(super) card: Option<Card>,
     pub(super) popup: Option<weather::popup::Popup>,
     network: Option<status::NetworkWatch>,
@@ -397,6 +418,12 @@ impl App {
                 deadline: Some(Instant::now() + Duration::from_secs(15)),
             });
             let mailbox = self.weather.mailbox.clone();
+            let router = self.weather.router.clone();
+            let timezone = self
+                .config
+                .display_weather_city()
+                .and_then(|c| c.timezone.clone());
+            let automatic = self.config.weather_location_mode == WeatherLocationMode::Auto;
             let target = self.input.0 as isize;
             let spawned = thread::Builder::new()
                 .name("muelle-weather".into())
@@ -404,8 +431,38 @@ impl App {
                     power::set_thread_efficiency(true);
                     // Client, DNS, TLS, body validation and parsing all stay here.
                     let started = Instant::now();
-                    let result = muelle_weather::Client::new()
-                        .and_then(|client| client.fetch(ticket.coordinates()));
+                    let result = (|| {
+                        let mut slot = router
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if slot.is_none() {
+                            let cache = std::env::var_os("LOCALAPPDATA").map(|dir| {
+                                std::path::PathBuf::from(dir)
+                                    .join("Muelle")
+                                    .join("weather-providers.json")
+                            });
+                            *slot = Some(muelle_weather::Router::new(cache));
+                        }
+                        // Automatic mode follows Windows' configured zone.
+                        // Manual cities must use their own zone, never the PC's.
+                        let timezone =
+                            timezone.or_else(|| automatic.then(windows_weather_timezone).flatten());
+                        slot.as_mut()
+                            .ok_or(muelle_weather::Error::Payload("weather router unavailable"))?
+                            .fetch(ticket.coordinates(), timezone.as_deref(), |diagnostic| {
+                                if diagnostic.code != "ready" || diagnostic.provider != "open_meteo"
+                                {
+                                    muelle_shell::log::line(&format!(
+                                        "clima: proveedor={} estado={} http={}",
+                                        diagnostic.provider,
+                                        diagnostic.code,
+                                        diagnostic
+                                            .status
+                                            .map_or_else(|| "—".into(), |s| s.to_string())
+                                    ));
+                                }
+                            })
+                    })();
                     if let Err(error) = &result {
                         muelle_shell::log::line(&format!(
                             "clima: consulta fallida ({}, {} ms)",
@@ -559,6 +616,7 @@ impl App {
             MenuItem::Separator,
             MenuItem::action(SETTINGS, text.settings),
             MenuItem::action(SOURCE, muelle_weather::ATTRIBUTION),
+            MenuItem::action(MET_SOURCE, muelle_weather::MET_ATTRIBUTION),
             MenuItem::Separator,
             MenuItem::action(DISABLE, text.disable),
         ]);
@@ -577,6 +635,7 @@ impl App {
     pub(super) fn weather_command(&mut self, command: u32) -> Result<Option<Outside>> {
         Ok(match command {
             SOURCE => Some(Outside::Open(muelle_weather::ATTRIBUTION_URL.into())),
+            MET_SOURCE => Some(Outside::Open(muelle_weather::MET_ATTRIBUTION_URL.into())),
             SETTINGS => Some(Outside::OpenWeatherSettings),
             DISABLE => {
                 disable_weather(&muelle_config::default_path())?;

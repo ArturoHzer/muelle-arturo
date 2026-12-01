@@ -66,7 +66,8 @@ import { site } from "@/data/site";
 
   <h2>3. Weather and city lookup</h2>
   <p>
-    Weather is enabled by default in new configurations. Forecasts are requested from Open-Meteo only after
+    Weather is enabled by default in new configurations. Forecasts are requested from Open-Meteo, with MET Norway
+    as a fallback for temporary failures, only after
     a selected city or a position obtained from Windows with your permission is available. Existing disabled
     preferences remain disabled. Coordinates sent to weather
     and city lookup services are rounded to two decimal places. This is an approximate location, not anonymous data.
@@ -79,10 +80,16 @@ import { site } from "@/data/site";
   </p>
   <p>
     Forecasts are cached and refreshed at bounded intervals while weather is enabled. Turning it off in
-    Settings → Dock → <b>Show weather</b> stops background weather updates. See the{" "}
+    Settings → Dock → <b>Show weather</b> stops background weather updates. MET Norway receives the same rounded
+    coordinates only when needed as a fallback; requests include Muelle's name/version and public project URL.
+    A bounded local cache stores up to four approximate locations, their time zones and fallback forecasts to
+    respect the provider's caching intervals across restarts. Failed providers are paused independently.
+    Neither provider receives your Windows account name or precise Windows location. See the{" "}
     <a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener noreferrer">Open-Meteo terms and privacy policy</a>{" "}
+    <a href="https://docs.api.met.no/doc/TermsOfService" target="_blank" rel="noopener noreferrer">MET Norway terms and privacy information</a>{" "}
     and <a href="https://www.bigdatacloud.com/privacy-and-cookie-policy" target="_blank" rel="noopener noreferrer">BigDataCloud privacy policy</a>.
-    Weather data is provided by Open-Meteo under CC BY 4.0; its city search uses GeoNames data.
+    Weather data is provided by Open-Meteo and based on data from MET Norway under CC BY 4.0;
+    fallback daily summaries are derived from the available forecast samples. City search uses GeoNames data.
   </p>
 
   <h2>4. Wallpaper gallery</h2>

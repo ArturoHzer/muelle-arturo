@@ -215,8 +215,7 @@ impl Data {
             .current
             .wind_kmh
             .map_or_else(|| "—".into(), |v| format!("{v:.0} km/h"));
-        let calendar_day =
-            |stamp: i64| (stamp + i64::from(forecast.utc_offset_seconds)).div_euclid(86400);
+        let calendar_day = |stamp: i64| forecast.calendar_day(stamp);
         let today = calendar_day(now);
         let days: Vec<_> = forecast
             .days
@@ -228,7 +227,9 @@ impl Data {
             .iter()
             .copied()
             .find(|d| Some(d.time) == selection.day)
-            .or_else(|| days.first().copied());
+            // A backup may lack today's full-day extrema. Keep the current
+            // conditions/hours as the default instead of jumping to tomorrow.
+            .or_else(|| days.iter().copied().find(|d| calendar_day(d.time) == today));
         let selected_time = selected.map(|d| d.time);
         let selected_calendar = selected.map_or(today, |d| calendar_day(d.time));
         view.future = selected_calendar > today;
@@ -358,6 +359,28 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn backup_without_today_extrema_still_opens_on_current_conditions() -> Result<()> {
+        let mut forecast = muelle_weather::decode(include_bytes!(
+            "../../../../../crates/muelle-weather/tests/forecast.json"
+        ))?;
+        let now = forecast.current.time;
+        forecast.days.remove(0);
+        let data = Data::new(
+            Some(&forecast),
+            Language::Es,
+            now,
+            Status {
+                has_location: true,
+                ..Default::default()
+            },
+        );
+        assert!(!data.future);
+        assert_eq!(data.selection.day, None);
+        assert_eq!(data.degrees, degrees(forecast.current.temperature_c));
+        assert_eq!(data.hours[0].time, None);
+        Ok(())
+    }
     #[test]
     fn current_and_selected_hours_never_take_the_daily_weather_code() -> Result<()> {
         use muelle_weather::Condition;
