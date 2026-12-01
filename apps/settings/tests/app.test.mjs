@@ -405,7 +405,7 @@ test("reset selects the new intelligent default without changing pinned apps", a
   } finally { unmount(); }
 });
 
-test("the mascot is Claude's crab unless the cat is chosen, and only while it is on", async () => {
+test("Santa is the default mascot, all saved choices stay available, and the picker follows visibility", async () => {
   const picker = (view) => [...elements(view.body())].find((node) =>
     node.props.label === texts.en.mascotCharacter && "value" in node.props);
   const off = fixture("dock", { mascot: false, mascotCharacter: undefined });
@@ -419,8 +419,8 @@ test("the mascot is Claude's crab unless the cat is chosen, and only while it is
   const view = fixture("dock", { mascot: true, mascotCharacter: undefined });
   const unmount = await view.mount();
   try {
-    assert.equal(picker(view).props.value, "crab");
-    assert.deepEqual(picker(view).props.options.map((option) => option.value), ["crab", "cat", "fox", "capybara", "mochi", "girl"]);
+    assert.equal(picker(view).props.value, "santa");
+    assert.deepEqual(picker(view).props.options.map((option) => option.value), ["santa", "crab", "cat", "fox", "capybara", "mochi", "girl"]);
     // The break reminder is off unless chosen.
     const reminder = [...elements(view.body())].find((node) =>
       node.props.label === texts.en.mascotBreak && "checked" in node.props);
@@ -444,13 +444,13 @@ test("mascot selections and reselects request one preview of the latest choice o
   try {
     assert.deepEqual(view.mascotPreviews, [], "opening Settings must not play a preview");
     view.change(texts.en.mascotCharacter, "cat");
-    view.change(texts.en.mascotCharacter, "fox");
+    view.change(texts.en.mascotCharacter, "santa");
     view.fire(60); await settle();
-    assert.deepEqual(view.calls, [{ mascotCharacter: "fox" }]);
+    assert.deepEqual(view.calls, [{ mascotCharacter: "santa" }]);
     assert.deepEqual(view.mascotPreviews, [true]);
     const picker = [...elements(view.body())].find((node) =>
       node.props.label === texts.en.mascotCharacter && "onReselect" in node.props);
-    picker.props.onReselect("fox");
+    picker.props.onReselect("santa");
     view.fire(60); await settle();
     assert.deepEqual(view.mascotPreviews, [true, true]);
     view.change(texts.en.mascotBreak, true);
@@ -768,7 +768,7 @@ test("language uses one dropdown and changing it preserves other preferences", a
     const html = renderToStaticMarkup(control);
     assert.match(html, /<select /);
     assert.doesNotMatch(html, /radiogroup/);
-    assert.equal((html.match(/<option /g) ?? []).length, 9);
+    assert.equal((html.match(/<option /g) ?? []).length, Object.keys(texts).length + 1);
     for (const other of Object.keys(texts)) {
       view.change(texts[language].language, other);
       view.fire(60); await settle();

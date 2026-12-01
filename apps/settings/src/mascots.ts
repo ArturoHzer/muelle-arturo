@@ -1,5 +1,5 @@
-// Generated from the dock's own sprites (apps/dock/src/mascot.rs): each
-// mascot with its happy face, as Settings previews them.
+// Generated from the dock's own sprites (apps/dock/src/mascot.rs).
+// Regenerate with mascot::preview_tests::export_settings_mascot_previews.
 export const MASCOT_PALETTE: Readonly<Record<string, string>> = {
   a: "#2b1412",
   b: "#ffd6a0",
@@ -31,6 +31,14 @@ export const MASCOT_PALETTE: Readonly<Record<string, string>> = {
   B: "#9c76dc",
   C: "#ffe4d2",
   D: "#f7cab6",
+  E: "#ff6143",
+  F: "#ff3f27",
+  G: "#d7241c",
+  H: "#fff6ea",
+  I: "#e7d7cc",
+  J: "#ffb67a",
+  K: "#ff8e84",
+  L: "#ffc638",
 };
 
 export const MASCOT_SPRITES = {
@@ -163,5 +171,36 @@ export const MASCOT_SPRITES = {
     ".....avvvvBvvvvvvvBvva....",
     ".....awwwwwwwwwwwwwwwa....",
     "......aaaaaaaaaaaaaaa.....",
+  ],
+  santa: [
+    ".........aaaaaaa..........",
+    ".......aaEEEEEFaa.........",
+    "......aEEFFFFFFFaa........",
+    ".....aEFFFFFFFFFFaa.......",
+    "....aEFFFFFFFFFFFFa.......",
+    "...aEFFFFFFFFGFFFFaa......",
+    "...aFFFFFFFFGGaFFFFFa.aa..",
+    "...aFGGGGGGGGGaaGFFFaaHHHa",
+    "..aaHHHHHHHHHHHHHHa.HaHHIa",
+    "..aHHHHHHHHHHHHHHHHaH.aIa.",
+    "..aIIIIIIIIIIIIIIIIaH..a..",
+    "..aaHJJJaaJJJJaaJJJaa.....",
+    ".aJaHJJaJJaJJaJJaJJaJa....",
+    ".aJaHJJJJJJJJJJJJJJaJa....",
+    ".aaaHJKKJJJJJJJJKKHaaa....",
+    "..aHHHHHHHHJJHHHHHHHa.....",
+    "..aHHHHHHHIIHHHHHHHHa.....",
+    "..aHHHHHIIaaaaHHHHHHa.....",
+    "...aIHHHHHHddHHHHHHIa.aa..",
+    "...aIIHHHHHHHHHHHHIIaaJJa.",
+    "...aFIIHHHHHHHHHHIIFa.aJJa",
+    "..aFFFIIHHHHHHIIFFFFa..aa.",
+    "..aEFFFFIIIIIIFFFFFGa.aHa.",
+    ".aEFFFaFFFFFFFFFFaFGaaFFa.",
+    ".aHHHHaFFFLLLLFFFaHHHaFGa.",
+    ".aIIIIaaaaLaaLaaaaaII.aa..",
+    "..aJJaFFFFLLLLaFFFFaJ.....",
+    "..aaaaGFFFFFFFFFFFFaa.....",
+    "......aaaa....aaaa........",
   ],
 } as const;

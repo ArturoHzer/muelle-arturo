@@ -45,8 +45,9 @@
   Aurora; plus an offline wallpaper gallery.
 - An optional system monitor in the menu bar: CPU, memory and network speed.
 - A pixel-art mascot for moments worth it: AI plans, the battery, the network,
-  the recycle bin and a daily hello. Pick Claude's crab, a cat, a fox, a
-  capybara, a mochi or a girl; an optional break reminder is off by default.
+  the recycle bin and a daily hello. Santa is the default; Claude's crab, a cat,
+  a fox, a capybara, a mochi and a girl remain available. Saved choices are kept;
+  an optional break reminder is off by default.
 - Optional battery levels for compatible connected mice and headsets. Enable
   Settings → Menu bar → *Show accessory battery*; it is off by default.
 - A top menu bar with the app in front, clock, network, volume and battery, the

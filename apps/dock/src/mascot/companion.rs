@@ -796,6 +796,7 @@ mod tests {
             Character::Capybara,
             Character::Mochi,
             Character::Girl,
+            Character::Santa,
         ] {
             for scale in [1.0, 1.25, 2.0] {
                 let places = [

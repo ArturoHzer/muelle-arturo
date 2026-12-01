@@ -204,16 +204,17 @@ pub enum DockPosition {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MascotCharacter {
+    Crab,
     Cat,
     Fox,
     Capybara,
     Mochi,
     Girl,
-    /// Claude's crab. Also what an unknown value from a newer version reads
+    /// Santa. Also what an unknown value from a newer version reads
     /// as (serde needs the fallback variant last).
     #[default]
     #[serde(other)]
-    Crab,
+    Santa,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -558,7 +559,7 @@ impl Default for Config {
             show_recents: true,
             bounce_on_open: true,
             mascot: true,
-            mascot_character: MascotCharacter::Crab,
+            mascot_character: MascotCharacter::Santa,
             mascot_always_visible: true,
             mascot_break_reminder: false,
             check_updates: true,
@@ -1212,11 +1213,18 @@ mod tests {
     }
 
     #[test]
-    fn the_crab_is_the_mascot_unless_the_cat_is_chosen() -> Result<(), serde_json::Error> {
-        assert_eq!(Config::default().mascot_character, MascotCharacter::Crab);
+    fn santa_is_enabled_by_default_without_replacing_saved_mascot_choices()
+    -> Result<(), serde_json::Error> {
+        assert_eq!(Config::default().mascot_character, MascotCharacter::Santa);
+        assert!(Config::default().mascot);
         assert!(!Config::default().mascot_break_reminder);
+        let saved: Config = serde_json::from_str(r#"{"mascot":false,"mascotCharacter":"crab"}"#)?;
+        assert!(!saved.mascot);
+        assert_eq!(saved.mascot_character, MascotCharacter::Crab);
+        let santa: Config = serde_json::from_str(r#"{"mascotCharacter":"santa"}"#)?;
+        assert_eq!(santa.mascot_character, MascotCharacter::Santa);
         let older: Config = serde_json::from_str("{}")?;
-        assert_eq!(older.mascot_character, MascotCharacter::Crab);
+        assert_eq!(older.mascot_character, MascotCharacter::Santa);
         assert!(older.mascot_always_visible);
         let quiet: Config = serde_json::from_str(r#"{"mascotAlwaysVisible":false}"#)?;
         assert!(!quiet.mascot_always_visible);
@@ -1230,9 +1238,9 @@ mod tests {
         assert_eq!(mochi.mascot_character, MascotCharacter::Mochi);
         let girl: Config = serde_json::from_str(r#"{"mascotCharacter":"girl"}"#)?;
         assert_eq!(girl.mascot_character, MascotCharacter::Girl);
-        // A mascot added by a newer version falls back to the crab.
+        // A mascot added by a newer version falls back to Santa.
         let newer: Config = serde_json::from_str(r#"{"mascotCharacter":"owl"}"#)?;
-        assert_eq!(newer.mascot_character, MascotCharacter::Crab);
+        assert_eq!(newer.mascot_character, MascotCharacter::Santa);
         assert_eq!(serde_json::to_value(MascotCharacter::Cat)?, "cat");
         Ok(())
     }

@@ -1,5 +1,5 @@
 //! The mascot: Claude's crab, a tabby cat, a fox, a capybara, a mochi or a
-//! chibi girl, in pixel art. All share the same event acts and optional quiet
+//! chibi girl or Santa, in pixel art. All share the same event acts and optional quiet
 //! companion choreography (see `companion`).
 //!
 //! Cost: nothing while it is away. An act creates a small click-through
@@ -13,6 +13,11 @@
 pub mod companion;
 #[path = "mascot/placement.rs"]
 mod placement;
+#[cfg(test)]
+#[path = "mascot/preview_tests.rs"]
+mod preview_tests;
+#[path = "mascot/santa.rs"]
+mod santa;
 
 use std::time::{Duration, Instant};
 
@@ -91,6 +96,15 @@ fn color(cell: u8) -> Option<[u8; 3]> {
         b'X' => [88, 62, 110],
         b'P' => [156, 118, 220],
         b'Q' => [186, 160, 240],
+        // Santa's warm red suit, gold buckle, peach skin and ivory fur.
+        b'C' => [255, 63, 39],
+        b'D' => [215, 36, 28],
+        b'E' => [255, 97, 67],
+        b'G' => [255, 198, 56],
+        b'N' => [255, 182, 122],
+        b'j' => [255, 246, 234],
+        b's' => [231, 215, 204],
+        b'g' => [255, 142, 132],
         _ => return None,
     })
 }
@@ -973,6 +987,7 @@ fn pet(character: Character) -> Option<&'static Pet> {
         Character::Capybara => Some(&CAPYBARA),
         Character::Mochi => Some(&MOCHI),
         Character::Girl => Some(&GIRL),
+        Character::Santa => Some(&santa::SANTA),
     }
 }
 
@@ -1935,6 +1950,7 @@ mod tests {
             ("capybara", &CAPYBARA),
             ("mochi", &MOCHI),
             ("girl", &GIRL),
+            ("santa", &santa::SANTA),
         ] {
             for half in pet.half {
                 // Exactly the left half (columns 0 to 11 of 0 to 23), or a
@@ -2027,6 +2043,7 @@ mod tests {
                 Character::Capybara,
                 Character::Mochi,
                 Character::Girl,
+                Character::Santa,
             ] {
                 let script = Script::new(act, 800.0, 44.0);
                 let (_root, reaction, heart) =

@@ -10,6 +10,11 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Santa joins the pixel-art mascots with a red cap and suit, ivory beard,
+  waving hand and gold buckle. It shares all event actions and companion walks,
+  and is enabled/selected by default for new configurations. Existing character
+  and visibility choices are preserved; Settings previews match the Dock sprite.
+
 - Weather automatically falls back to MET Norway during temporary Open-Meteo
   failures, with independent provider cooldowns, a bounded persistent cache and
   conditional requests. No API key, parallel requests or extra background timer.
@@ -17,6 +22,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   absent instead of being estimated. Weather source credits and privacy are updated.
 
 ### Español
+
+- Papá Noel se incorpora a las mascotas pixel art con gorro y traje rojo, barba
+  blanca, mano que saluda y hebilla dorada. Comparte los eventos y paseos de las
+  demás mascotas y queda activo/seleccionado por defecto en configuraciones nuevas.
+  Conserva las elecciones guardadas; la preview de Ajustes usa el dibujo del Dock.
 
 - El clima usa MET Norway como respaldo ante fallos temporales de Open-Meteo,
   con pausas por proveedor, caché persistente acotada y consultas condicionales.

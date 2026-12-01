@@ -19,7 +19,8 @@ export type MascotCharacter =
   | "fox"
   | "capybara"
   | "mochi"
-  | "girl";
+  | "girl"
+  | "santa";
 export type DockPosition = "left" | "bottom" | "right";
 export type DockDensity = "compact" | "normal" | "spacious";
 export type DockAutoHideSpeed = "smooth" | "normal" | "fast";
