@@ -211,3 +211,209 @@ fn native_weather_tail_reveals_both_hiding_modes_on_every_dock_edge() -> Result<
     assert_eq!(unsafe { GetForegroundWindow() }, foreground);
     Ok(())
 }
+
+#[test]
+#[ignore = "Offscreen Alt+Tab render replay only; no live Dock, focus, input, location or HTTP changes"]
+fn native_alt_tab_retains_the_weather_card_and_pauses_only_forecast_demand() -> Result<()> {
+    use windows::Win32::{
+        UI::Input::KeyboardAndMouse::GetCapture,
+        UI::WindowsAndMessaging::{IsWindow, IsWindowVisible},
+    };
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    app.config.weather = true;
+    app.config.weather_location = None;
+    app.config.weather_city = None;
+    app.config.mascot = false;
+    let foreground = unsafe { GetForegroundWindow() };
+    let capture = unsafe { GetCapture() };
+    for edge in [DockEdge::Bottom, DockEdge::Left, DockEdge::Right] {
+        for (automatic, intelligent) in [(false, false), (true, false), (false, true)] {
+            app.config.auto_hide = automatic;
+            app.config.smart_hide = intelligent;
+            app.smart_hidden = intelligent;
+            app.slide = Spring::at(0.0, 24.0);
+            mount(app, edge)?;
+            app.render()?;
+            let card = app
+                .weather
+                .card
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("weather fixture"))?
+                .hwnd();
+            assert!(app.weather_demand().visible);
+            // The same render path used while Alt+Tab selects apps, including
+            // hover magnification and repeated shell notifications.
+            app.switching = true;
+            for cursor in [0.0, 60.0, 120.0, 0.0] {
+                app.cursor = cursor;
+                app.render()?;
+                assert_eq!(
+                    app.weather.card.as_ref().map(crate::weather::Card::hwnd),
+                    Some(card),
+                    "Alt+Tab must retain the existing tile: {edge:?}, auto={automatic}, smart={intelligent}"
+                );
+                assert!(unsafe { IsWindow(Some(card)) }.as_bool());
+                assert!(unsafe { IsWindowVisible(card) }.as_bool());
+                assert!(
+                    !app.weather_demand().visible,
+                    "the switcher must not start forecast work"
+                );
+            }
+            app.switching = false;
+            app.render()?;
+            assert_eq!(
+                app.weather.card.as_ref().map(crate::weather::Card::hwnd),
+                Some(card)
+            );
+            assert!(
+                app.weather_demand().visible,
+                "forecast demand resumes after Alt+Tab"
+            );
+        }
+    }
+    assert!(app.weather.pending.is_none() && app.weather.network.is_none());
+    assert_eq!(unsafe { GetForegroundWindow() }, foreground);
+    assert_eq!(unsafe { GetCapture() }, capture);
+    Ok(())
+}
+
+#[test]
+#[ignore = "Offscreen queued-input replay only; no live Dock, focus, input, location or HTTP changes"]
+fn native_weather_queued_clicks_cannot_open_ui_while_alt_tab_owns_input() -> Result<()> {
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    app.config.weather = true;
+    app.config.weather_location = None;
+    app.config.weather_city = None;
+    app.config.mascot = false;
+    mount(app, DockEdge::Bottom)?;
+    app.render()?;
+    let card = app
+        .weather
+        .card
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("weather fixture"))?
+        .hwnd();
+    app.switching = true;
+    app.hovering = true;
+    app.amount.target = 1.0;
+    app.weather_event(card, 1)?;
+    assert!(
+        app.hovering && app.amount.target == 1.0,
+        "card hover must not override the switcher"
+    );
+    for event in [2, 3] {
+        assert!(
+            app.weather_event(card, event)?.is_none(),
+            "a queued click must not open Settings, forecast or context menus"
+        );
+    }
+    assert!(app.weather.popup.is_none());
+    app.switching = false;
+    assert!(matches!(
+        app.weather_event(card, 2)?,
+        Some(super::Outside::OpenWeatherSettings)
+    ));
+    Ok(())
+}
+
+#[test]
+#[ignore = "Offscreen visibility replay only; no live Dock, focus, input, location or HTTP changes"]
+fn native_alt_tab_does_not_override_weather_hiding_or_session_suspension() -> Result<()> {
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    app.config.weather = true;
+    app.config.weather_location = None;
+    app.config.weather_city = None;
+    app.config.mascot = false;
+    mount(app, DockEdge::Bottom)?;
+    app.switching = true;
+    for hidden_by in [
+        "fullscreen",
+        "hidden Dock",
+        "lock",
+        "sleep",
+        "moving Dock",
+        "disabled",
+    ] {
+        app.render()?;
+        assert!(app.weather.card.is_some());
+        match hidden_by {
+            "fullscreen" => app.fullscreen = true,
+            "hidden Dock" => app.slide = Spring::at(1.0, 24.0),
+            "lock" => app.weather_locked(true),
+            "sleep" => app.weather_suspended(true),
+            "moving Dock" => app.moving_since = Some(std::time::Instant::now()),
+            "disabled" => app.config.weather = false,
+            _ => unreachable!(),
+        }
+        app.render()?;
+        assert!(
+            app.weather.card.is_none(),
+            "Alt+Tab must respect {hidden_by}"
+        );
+        assert!(!app.weather_demand().visible);
+        app.fullscreen = false;
+        app.slide = Spring::at(0.0, 24.0);
+        app.weather.locked = false;
+        app.weather.sleeping = false;
+        app.moving_since = None;
+        app.config.weather = true;
+    }
+    assert!(app.weather.pending.is_none() && app.weather.network.is_none());
+    Ok(())
+}
+
+#[test]
+#[ignore = "Owned offscreen windows and read-only switcher state; no focus, keyboard, location or HTTP changes"]
+fn native_alt_tab_without_a_followed_window_resumes_weather_refresh() -> Result<()> {
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    app.config.weather = true;
+    app.config.mascot = false;
+    app.config.auto_hide = false;
+    app.config.smart_hide = false;
+    app.config.weather_location_mode = muelle_config::WeatherLocationMode::Auto;
+    app.config.weather_city = None;
+    app.config.weather_location = Some(muelle_config::WeatherLocation {
+        latitude_e2: 0,
+        longitude_e2: 0,
+        updated_at: 1,
+    });
+    mount(app, DockEdge::Bottom)?;
+    // A configured, online fixture without subscribing to the live network.
+    app.weather.configured = Some((
+        true,
+        app.config.weather_location_mode,
+        app.config.weather_location,
+        None,
+    ));
+    app.weather
+        .service
+        .configure(true, Some(muelle_weather::Coordinates::new(0.0, 0.0)?));
+    app.weather.online = true;
+    app.render()?;
+    assert!(app.weather.due.is_some());
+    app.switching = true;
+    app.switch_started = std::time::Instant::now() - std::time::Duration::from_secs(2);
+    app.pointed = false;
+    app.follow = None;
+    app.render()?;
+    assert!(app.weather.due.is_none());
+    app.check_task_switcher()?;
+    assert!(
+        !app.switching,
+        "the native switcher must be closed for this replay"
+    );
+    assert!(
+        app.weather.due.is_some(),
+        "closing Alt+Tab must resume the existing weather deadline even without a followed app or redraw"
+    );
+    assert!(app.weather.pending.is_none() && app.weather.network.is_none());
+    Ok(())
+}

@@ -208,6 +208,7 @@ impl App {
             return Ok(());
         }
         self.hovering = false;
+        self.cancel_preview_dwell();
         if self.preview.is_none() {
             self.close_preview();
         }

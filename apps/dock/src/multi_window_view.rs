@@ -18,7 +18,7 @@ use windows::{
         Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute},
         System::{LibraryLoader::GetModuleHandleW, WinRT::Composition::ICompositorDesktopInterop},
         UI::{
-            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON},
+            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE},
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, HWND_TOPMOST,
                 IDC_ARROW, KillTimer, LoadCursorW, MA_NOACTIVATE, RegisterClassW, SWP_NOACTIVATE,
@@ -52,7 +52,7 @@ const CAPTION_INSET: f32 = 8.0;
 const PREVIEW_INSET: f32 = 4.0;
 const CLOSE_BUTTON_GAP: f32 = 4.0;
 const OPEN_SECONDS: f32 = 0.2;
-const LEAVE_DELAY: Duration = Duration::from_millis(220);
+const LEAVE_DELAY: Duration = Duration::from_millis(400);
 
 /// Pure layout shared by rendering and hit testing, including negative-origin
 /// monitors. Overflow is paged instead of shrinking previews to unreadable sizes.
@@ -382,6 +382,11 @@ impl MultiWindowView {
     }
 
     fn rebuild(&mut self, gfx: &Gfx) -> Result<()> {
+        // A page or window-list change invalidates card indices. A release
+        // after that change must not activate/close a different session.
+        self.pressed = None;
+        self.close_pressed = None;
+        self.close_hovered = None;
         let c = &gfx.compositor;
         let root = c.CreateContainerVisual()?;
         let layers = root.Children()?;
@@ -634,7 +639,7 @@ impl MultiWindowView {
             GetCursorPos(&mut point)?;
             (
                 GetAsyncKeyState(i32::from(VK_ESCAPE.0)) < 0,
-                GetAsyncKeyState(i32::from(VK_LBUTTON.0)) < 0,
+                app::primary_button_down(),
             )
         };
         self.tick_at(point, foreground, escape, mouse_down, Instant::now())
@@ -931,6 +936,69 @@ mod tests {
         }
         let windows: Vec<_> = sources.iter().map(|source| source.0.0 as isize).collect();
         let gfx = Gfx::new()?;
+        // Four independent top-level sources expose four direct targets,
+        // without having to cycle through the application's windows.
+        let mut four = MultiWindowView::show(
+            &gfx,
+            "sessions".into(),
+            windows[..4].to_vec(),
+            &Anchor {
+                icon: RECT {
+                    left: -32000,
+                    top: -31000,
+                    right: -31940,
+                    bottom: -30940,
+                },
+                screen: RECT {
+                    left: -33000,
+                    top: -33000,
+                    right: -30000,
+                    bottom: -30000,
+                },
+                edge: DockEdge::Bottom,
+            },
+            1.0,
+            Theme::new(crate::appearance::current()),
+        )?;
+        four.animated = false;
+        assert_eq!(four.layout.cards.len(), 4);
+        let now = Instant::now();
+        for (i, &hwnd) in windows[..4].iter().enumerate() {
+            let rect = four.layout.cards[i];
+            let point = POINT {
+                x: (rect.left + rect.right) / 2,
+                y: (rect.top + rect.bottom) / 2,
+            };
+            let screen_point = POINT {
+                x: point.x + four.layout.bounds.left,
+                y: point.y + four.layout.bounds.top,
+            };
+            assert!(four.tick_at(
+                screen_point,
+                four.foreground,
+                false,
+                false,
+                now + Duration::from_secs(i as u64 * 10)
+            )?);
+            four.press_at(point);
+            assert_eq!(
+                four.release_at(point),
+                Some(MultiWindowAction::Activate(hwnd))
+            );
+        }
+        let first = four.layout.cards[0];
+        let point = POINT {
+            x: (first.left + first.right) / 2,
+            y: (first.top + first.bottom) / 2,
+        };
+        four.press_at(point);
+        four.sync_windows(&gfx, windows[1..4].to_vec())?;
+        assert_eq!(
+            four.release_at(point),
+            None,
+            "a changed list cancels the old press instead of selecting another session"
+        );
+        drop(four);
         let themes = crate::appearance::Material::ALL
             .into_iter()
             .flat_map(|material| {
@@ -1081,6 +1149,14 @@ mod tests {
                 view.release_at(close_point),
                 Some(MultiWindowAction::Close(windows[0]))
             );
+            view.press_at(close_point);
+            view.scroll(&gfx, false)?;
+            assert_eq!(
+                view.release_at(close_point),
+                None,
+                "paging cancels a held close button"
+            );
+            view.scroll(&gfx, true)?;
             assert!(view.remove_window(&gfx, windows[0])?);
             assert_eq!(view.layout.screen, original_screen);
             assert_eq!(

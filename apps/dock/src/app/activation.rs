@@ -299,6 +299,9 @@ impl App {
             self.last_frame = Instant::now();
             self.place_windows()?;
             self.render()?;
+        } else {
+            // An always-visible Dock may not redraw when the switcher opens.
+            self.sync_weather();
         }
         if let Err(error) = self.start_following() {
             eprintln!("muelle: Alt+Tab: {error:#}");
@@ -321,7 +324,11 @@ impl App {
             let _ = KillTimer(Some(self.input), SWITCHER_TIMER);
         }
         self.stop_following()?;
-        self.hide_if_unused()
+        self.hide_if_unused()?;
+        // No followed selection means stop_following can skip rendering.
+        // Resume the weather deadline on the transition itself.
+        self.sync_weather();
+        Ok(())
     }
 
     /// Starts following the switcher's selection, when it can be known:
@@ -509,13 +516,7 @@ impl App {
     /// Refreshes open windows and recomposes the dock if anything changed.
     pub(super) fn sync(&mut self) -> Result<()> {
         let attention_changed = self.read_windows();
-        if self
-            .preview
-            .as_ref()
-            .is_some_and(|view| !view.matches(&self.windows_of(&view.app_id)))
-        {
-            self.close_preview();
-        }
+        self.sync_preview()?;
         let windows = &self.windows;
         self.last_rects
             .retain(|hwnd, _| windows.iter().any(|window| window.hwnd == *hwnd));

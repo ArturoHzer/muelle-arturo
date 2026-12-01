@@ -10,6 +10,15 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Alt+Tab keeps the weather tile visible with the Dock instead of leaving an
+  empty slot. Forecast demand pauses during switching, and queued weather input
+  cannot take over the switcher's hover or open another panel over it. Closing
+  the switcher resumes refreshes even when no selected app redraws the Dock.
+
+- Window previews stay open when crossing a neighboring Dock icon and update
+  in place when sessions open or close. Card changes cancel stale clicks so a
+  different terminal or PuTTY session cannot be selected or closed by mistake.
+
 - Santa joins the pixel-art mascots with a red cap and suit, ivory beard,
   waving hand and gold buckle. It shares all event actions and companion walks,
   and is enabled/selected by default for new configurations. Existing character
@@ -22,6 +31,15 @@ copia la sección de la versión que se publica a la release de GitHub.
   absent instead of being estimated. Weather source credits and privacy are updated.
 
 ### Español
+
+- Alt+Tab conserva la tarjeta del clima junto al Dock, sin dejar un hueco vacío.
+  Pausa las consultas durante el cambio y evita que eventos pendientes del clima
+  alteren la selección o abran otro panel sobre el selector de ventanas. Al salir,
+  reanuda las actualizaciones aunque ninguna selección redibuje el Dock.
+
+- Las previsualizaciones siguen abiertas al cruzar un icono vecino del Dock y
+  se actualizan al abrir o cerrar sesiones. Los cambios de tarjetas cancelan
+  clics pendientes para evitar seleccionar o cerrar otra sesión por error.
 
 - Papá Noel se incorpora a las mascotas pixel art con gorro y traje rojo, barba
   blanca, mano que saluda y hebilla dorada. Comparte los eventos y paseos de las

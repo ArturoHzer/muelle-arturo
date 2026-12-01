@@ -148,14 +148,14 @@ impl App {
             && !self.fullscreen
             && self.moving_since.is_none()
             && self.slide.value < 1.0
-            && !self.switching
     }
     fn weather_demand(&self) -> Demand {
         Demand {
-            // Transient Dock interactions retain the permanent card. They pause
-            // network demand, not the visual, avoiding empty slots and rebuilds.
+            // Transient interactions, including Alt+Tab, retain the permanent
+            // card. Pause network demand, avoiding empty slots and rebuilds.
             visible: self.weather_visible()
                 && self.weather.card.is_some()
+                && !self.switching
                 && !self.menu_open
                 && self.preview.is_none()
                 && self.group_view.is_none()
@@ -550,8 +550,8 @@ impl App {
         }
         if event < 2 {
             self.weather.hovering = event == 1;
-            // A captured reorder or OLE drag keeps its own hover controller.
-            if self.drag.is_some() || self.drag_over {
+            // Reordering, OLE drag and Alt+Tab keep their own hover controller.
+            if self.drag.is_some() || self.drag_over || self.switching {
                 return Ok(None);
             }
             if event == 1
@@ -587,9 +587,9 @@ impl App {
             }
             return Ok(None);
         }
-        // A captured reorder or OLE drop owns this interaction. Keep the tile
-        // visible, but ignore queued releases instead of opening a second UI.
-        if self.drag.is_some() || self.drag_over {
+        // Reordering, OLE drops and Alt+Tab own their interaction. Retain the
+        // tile, but never let queued releases open another UI over them.
+        if self.drag.is_some() || self.drag_over || self.switching {
             return Ok(None);
         }
         if event == 2 && self.config.weather_coordinates().is_none() {
