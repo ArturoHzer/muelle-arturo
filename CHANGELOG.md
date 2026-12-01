@@ -10,6 +10,43 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Faster start at sign-in: the Dock no longer waits for its watchdog to launch
+  (antivirus held that launch 1.6 s on the critical path), and the menu bar
+  starts after the Dock's first frame, since it waits on Explorer for 2-5 s
+  while Windows signs in. The Windows taskbar is still hidden only once the
+  watchdog is watching. Windows' own input, Start and Search hosts no longer
+  count as a full-screen app; their empty screen-sized window hid the Dock for
+  12 s after sign-in. The log now notes how long Windows took to run Muelle
+  and which program was in front when the Dock hid.
+
+- Weather temperatures can be displayed in Celsius or Fahrenheit from
+  Settings → Dock → Weather. The choice applies to the card, popup, hourly/daily
+  forecasts and feels-like values with either provider. Switching units reuses
+  cached data and preserves the selected forecast without another request.
+
+- Activating or launching an app from the Dock dismisses an active Windows
+  shell panel first, so Quick Settings no longer keeps focus over the app.
+  The wait for panel dismissal stays off the Dock's activation thread.
+
+- Settings retries brief Windows file-replacement blocks and keeps the previous
+  config intact on persistent failures. The save warning offers error details
+  and a retry action. Dock sliders publish the latest choice during a drag,
+  without reconfiguring the menu bar for each size or spacing step (#98).
+
+- Graphics initialization keeps Direct3D/Direct2D thread protection when sharing
+  devices with Windows Composition. Startup phase/error diagnostics and watchdog
+  exit codes help investigate native crashes; release PDBs are archived separately
+  from the installer. This hardens startup without claiming a confirmed cause for
+  the intermittent access violation reported in #100.
+
+- Santa's cap has a connected folded tip and pompom, shared by the Dock and
+  Settings preview. Every Dock mascot can do three weightlifting repetitions
+  with coordinated arms, grounded feet and smoothly shaded steel/rubber weights.
+  Shoulder anchors, grips and lift heights fit each character; the bar stays
+  below faces and beards, without duplicated hands or plates below the feet.
+  Menu-bar visits include the same exercise, sized to the bar with room for plates.
+  The compositor runs the animation; interruptions and reduced motion clear it.
+
 - Alt+Tab keeps the weather tile visible with the Dock instead of leaving an
   empty slot. Forecast demand pauses during switching, and queued weather input
   cannot take over the switcher's hover or open another panel over it. Closing
@@ -31,6 +68,45 @@ copia la sección de la versión que se publica a la release de GitHub.
   absent instead of being estimated. Weather source credits and privacy are updated.
 
 ### Español
+
+- Arranque más rápido al iniciar sesión: el Dock ya no espera a que se lance
+  su proceso guardián (el antivirus retenía ese lanzamiento 1,6 s en el camino
+  crítico), y la barra superior arranca tras el primer fotograma del Dock,
+  porque espera a Explorer 2-5 s mientras Windows inicia la sesión. La barra
+  de Windows sigue ocultándose solo cuando el guardián ya vigila. Los procesos
+  de Windows de entrada de texto, Inicio y Búsqueda ya no cuentan como app a
+  pantalla completa; su ventana vacía del tamaño de la pantalla ocultaba el
+  Dock 12 s tras iniciar sesión. El registro anota ahora cuánto tardó Windows
+  en ejecutar Muelle y qué programa estaba al frente cuando el Dock se ocultó.
+
+- El clima permite elegir Celsius o Fahrenheit en Ajustes → Dock → Clima.
+  La unidad se aplica a la tarjeta, popup, horas, días y sensación térmica con
+  ambos proveedores. Cambiarla reutiliza la caché y conserva la selección del
+  pronóstico sin realizar otra consulta.
+
+- Al activar o abrir una app desde el Dock, primero se cierra el panel activo
+  del shell de Windows, para que Ajustes rápidos no retenga el foco sobre la app.
+  La espera de cierre no bloquea el hilo de activación del Dock.
+
+- Ajustes reintenta bloqueos breves de Windows al reemplazar la configuración
+  y conserva el archivo anterior si el error persiste. El aviso permite ver la
+  causa y reintentar. Los deslizadores aplican el último valor durante el arrastre,
+  sin reconfigurar la barra superior en cada cambio de tamaño o separación (#98).
+
+- La inicialización gráfica conserva la protección entre hilos de Direct3D y
+  Direct2D al compartir dispositivos con el compositor. Nuevas trazas de inicio,
+  códigos de salida y símbolos PDB separados del instalador facilitan investigar
+  cierres nativos. Se refuerza el arranque sin atribuir todavía una causa confirmada
+  a la violación de acceso intermitente de #100.
+
+- El gorro de Papá Noel une el pliegue con el pompón en el Dock y en Ajustes.
+  Todas las mascotas pueden hacer tres levantamientos, con brazos coordinados,
+  pies apoyados y pesas de metal y goma con volumen. La animación usa el compositor
+  y se detiene al interrumpirse o desactivar las animaciones.
+  Los hombros, agarres y alturas se ajustan a cada personaje: la barra queda bajo
+  la cara y la barba, sin manos duplicadas ni discos por debajo de los pies.
+  Las visitas a la barra superior incluyen el ejercicio, adaptado a su tamaño
+  y con espacio para los discos.
 
 - Alt+Tab conserva la tarjeta del clima junto al Dock, sin dejar un hueco vacío.
   Pausa las consultas durante el cambio y evita que eventos pendientes del clima

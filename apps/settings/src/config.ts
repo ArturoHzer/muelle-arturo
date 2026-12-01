@@ -43,6 +43,7 @@ export interface LocatedWeather extends WeatherLocation {
   city?: WeatherCity | null;
 }
 export type WeatherLocationMode = "auto" | "city";
+export type WeatherTemperatureUnit = "celsius" | "fahrenheit";
 export interface WeatherCity { label: string; latitudeE2: number; longitudeE2: number; timezone?: string | null }
 
 /** Mirrors `muelle_config::Config`. */
@@ -81,6 +82,7 @@ export interface Config {
   menuBarClockTarget: string | null;
   accessoryBattery: boolean;
   weather?: boolean;
+  weatherTemperatureUnit?: WeatherTemperatureUnit;
   weatherLocation?: WeatherLocation | null;
   weatherAutoCity?: WeatherCity | null;
   weatherLocationMode?: WeatherLocationMode;

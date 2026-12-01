@@ -17,13 +17,13 @@ pub const CURRENT_VERSION: u32 = 1;
 /// Error reading or saving the configuration.
 #[derive(Debug, Error)]
 pub enum ConfigError {
-    #[error("no se pudo acceder a `{path}`")]
+    #[error("no se pudo acceder a `{path}`: {source}")]
     Io {
         path: PathBuf,
         #[source]
         source: io::Error,
     },
-    #[error("`{path}` no es una configuración válida")]
+    #[error("`{path}` no es una configuración válida: {source}")]
     Parse {
         path: PathBuf,
         #[source]
@@ -126,6 +126,8 @@ pub struct Config {
     pub accessory_battery: bool,
     /// Weather card; enabled by default.
     pub weather: bool,
+    /// Display preference only: provider data and caches always remain Celsius.
+    pub weather_temperature_unit: WeatherTemperatureUnit,
     /// A coarse Windows fix obtained by Settings with foreground consent.
     pub weather_location: Option<WeatherLocation>,
     /// City resolved from the automatic fix, never the manual city preference.
@@ -348,6 +350,30 @@ pub enum WeatherLocationMode {
     City,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WeatherTemperatureUnit {
+    Fahrenheit,
+    #[default]
+    #[serde(other)]
+    Celsius,
+}
+
+impl WeatherTemperatureUnit {
+    pub fn convert_celsius(self, value: f32) -> f32 {
+        match self {
+            Self::Celsius => value,
+            Self::Fahrenheit => value * 1.8 + 32.0,
+        }
+    }
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::Celsius => "°C",
+            Self::Fahrenheit => "°F",
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WeatherCity {
@@ -551,6 +577,7 @@ impl Default for Config {
             menu_bar_clock_target: None,
             accessory_battery: false,
             weather: true,
+            weather_temperature_unit: WeatherTemperatureUnit::Celsius,
             weather_location: None,
             weather_auto_city: None,
             weather_location_mode: WeatherLocationMode::Auto,
@@ -695,7 +722,23 @@ fn write_config(path: &Path, config: &Config) -> Result<(), ConfigError> {
     };
     let temporary = path.with_extension("json.tmp");
     fs::write(&temporary, serde_json::to_string_pretty(config)?).map_err(io_error)?;
-    fs::rename(&temporary, path).map_err(io_error)
+    let start = Instant::now();
+    loop {
+        match fs::rename(&temporary, path) {
+            Ok(()) => return Ok(()),
+            // Windows can report ACCESS_DENIED as well as SHARING/LOCK_VIOLATION
+            // while a scanner/reader briefly omits FILE_SHARE_DELETE. Retry only
+            // publication, under the writer lock; never remove the saved file.
+            Err(error)
+                if cfg!(windows)
+                    && matches!(error.raw_os_error(), Some(5 | 32 | 33))
+                    && start.elapsed() < Duration::from_millis(80) =>
+            {
+                thread::sleep(Duration::from_millis(4));
+            }
+            Err(error) => return Err(io_error(error)),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -738,6 +781,29 @@ mod tests {
         assert!(!format!("{config:?}").contains("Lisboa"));
         Ok(())
     }
+    #[test]
+    fn temperature_units_preserve_old_defaults_and_round_trip() -> Result<(), serde_json::Error> {
+        use super::WeatherTemperatureUnit::{Celsius, Fahrenheit};
+        let mut config: super::Config =
+            serde_json::from_str(r#"{"weather":false,"language":"es"}"#)?;
+        assert_eq!(config.weather_temperature_unit, Celsius);
+        assert!(!config.weather);
+        config.weather_temperature_unit = Fahrenheit;
+        let saved = serde_json::to_string(&config)?;
+        assert!(saved.contains(r#""weatherTemperatureUnit":"fahrenheit""#));
+        assert_eq!(serde_json::from_str::<super::Config>(&saved)?, config);
+        assert_eq!(
+            serde_json::from_str::<super::Config>(r#"{"weatherTemperatureUnit":"kelvin"}"#)?
+                .weather_temperature_unit,
+            Celsius
+        );
+        for (c, f) in [(0.0, 32.0), (100.0, 212.0), (-40.0, -40.0)] {
+            assert!((Fahrenheit.convert_celsius(c) - f).abs() < 0.001);
+            assert_eq!(Celsius.convert_celsius(c), c);
+        }
+        Ok(())
+    }
+
     #[test]
     fn weather_city_is_explicit_preserves_auto_fix_and_validates_saved_data()
     -> Result<(), serde_json::Error> {
@@ -1054,6 +1120,55 @@ mod tests {
             matches!(result, Err(ConfigError::Io { source, .. }) if source.kind() == io::ErrorKind::WouldBlock)
         );
         assert_eq!(load(&path)?, Some(original));
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn settings_save_survives_a_brief_windows_reader_blocking_replacement()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let path = scratch("windows-reader");
+        let initial = Config {
+            pinned: vec!["editor".into()],
+            ..Config::default()
+        };
+        save(&path, &initial)?;
+        // Model a reader/scanner that permits read/write but omits FILE_SHARE_DELETE.
+        let reader = File::options().read(true).share_mode(3).open(&path)?;
+        let release = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(30));
+            drop(reader);
+        });
+        let saved = update_preferences(
+            &path,
+            serde_json::Map::from_iter([("iconSize".into(), 64.into())]),
+        );
+        assert!(release.join().is_ok());
+        let saved = saved?;
+        assert_eq!(saved.icon_size, 64);
+        assert_eq!(saved.pinned, initial.pinned);
+        assert_eq!(load(&path)?, Some(saved));
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn persistent_replacement_failure_reports_the_cause_and_preserves_saved_preferences()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let path = scratch("persistent-reader");
+        let initial = Config::default();
+        save(&path, &initial)?;
+        let reader = File::options().read(true).share_mode(3).open(&path)?;
+        let patch = || serde_json::Map::from_iter([("weather".into(), true.into())]);
+        let error = update_preferences(&path, patch())
+            .err()
+            .ok_or("replacement must fail while the reader holds the saved file")?;
+        assert!(error.to_string().contains("(os error 5)"));
+        assert_eq!(load(&path)?, Some(initial));
+        drop(reader);
+        assert!(update_preferences(&path, patch())?.weather);
         Ok(())
     }
 

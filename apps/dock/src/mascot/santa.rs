@@ -4,17 +4,17 @@ use super::{Face, Mark, Patch, Pet};
 
 pub(super) const SANTA: Pet = Pet {
     half: &[
-        ".........kkkkkkk..........",
-        ".......kkEEEEECkk.........",
-        "......kEECCCCCCCkk........",
-        ".....kECCCCCCCCCCkk.......",
-        "....kECCCCCCCCCCCCk.......",
-        "...kECCCCCCCCDCCCCkk......",
-        "...kCCCCCCCCDDkCCCCCk.kk..",
-        "...kCDDDDDDDDDkkDCCCkkjjjk",
-        "..kkjjjjjjjjjjjjjjk.jkjjsk",
-        "..kjjjjjjjjjjjjjjjjkj.ksk.",
-        "..ksssssssssssssssskj..k..",
+        "..........kkkkkk..........",
+        "........kkEEEECCkk........",
+        ".......kEECCCCCCCkk.......",
+        "......kECCCCCCCCCCkk......",
+        ".....kECCCCCCCCCCCCkk.....",
+        "....kECCCCCCCCCCCCCCkk....",
+        "...kECCCCCCCCDDCCCCCCCk...",
+        "...kCDDDDDDDDDkDCCkkjjk...",
+        "..kkjjjjjjjjjjjjjjk.jjjjk.",
+        "..kjjjjjjjjjjjjjjjjk.jjsk.",
+        "..ksssssssssssssssskj.kk..",
         "..kkjNNNNNNNNNNNNNNkk.....",
         ".kNkjNNNNNNNNNNNNNNkNk....",
         ".kNkjNNNNNNNNNNNNNNkNk....",
@@ -115,5 +115,32 @@ fn pose(face: Face, step: bool) -> &'static [Patch] {
             ),
         ],
         _ => &[],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_folded_red_tip_touches_the_pompom_and_stays_identical_in_every_pose() {
+        let reference = SANTA.body(Face::Neutral, false);
+        let connected = (6..10).any(|y| {
+            (20..25).any(|x| {
+                matches!(reference[y][x], b'C' | b'D' | b'E')
+                    && [(y + 1, x), (y, x + 1)]
+                        .into_iter()
+                        .any(|(y, x)| matches!(reference[y][x], b'j' | b's'))
+            })
+        });
+        assert!(
+            connected,
+            "the pompom must hang from red fabric, not float beside it"
+        );
+        for face in Face::ALL {
+            for step in [false, true] {
+                assert_eq!(&SANTA.grid(face, step)[..11], &reference[..11]);
+            }
+        }
     }
 }

@@ -520,8 +520,33 @@ pub fn foreground_is_fullscreen(screen: RECT) -> bool {
         if pid == GetCurrentProcessId() {
             return false;
         }
+        // The same hosts also keep a screen-sized surface on screen while
+        // Explorer is still starting, before the shell cloaks it: the dock
+        // hid for 12 s after sign-in behind an empty CoreWindow. They are
+        // never an app the user plays or watches full screen.
+        if process_image(pid).is_some_and(|image| is_shell_overlay_host(&image)) {
+            return false;
+        }
         fullscreen_owner_chain(hwnd, screen)
     }
+}
+
+/// Windows' own overlay hosts: input panels, Start, Search, the shell's
+/// flyouts. Not the lock screen, which really covers the desktop.
+fn is_shell_overlay_host(image: &str) -> bool {
+    const HOSTS: [&str; 5] = [
+        "TextInputHost.exe",
+        "ShellExperienceHost.exe",
+        "StartMenuExperienceHost.exe",
+        "SearchHost.exe",
+        "ShellHost.exe",
+    ];
+    let name = image.rsplit(['\\', '/']).next().unwrap_or(image);
+    // Only Windows' copies: an app cannot borrow the name from elsewhere.
+    let system = image
+        .get(..11)
+        .is_some_and(|root| root.eq_ignore_ascii_case(r"C:\Windows\"));
+    system && HOSTS.iter().any(|host| name.eq_ignore_ascii_case(host))
 }
 
 fn fullscreen_owner_chain(mut hwnd: HWND, screen: RECT) -> bool {
@@ -842,10 +867,20 @@ pub fn is_program(path: &str) -> bool {
             .is_some_and(|extension| extension.eq_ignore_ascii_case(".exe"))
 }
 
-/// The class of the window in front, to tell in the log what was there.
+/// The class and program of the window in front, to tell in the log what
+/// was there.
 pub fn foreground_class() -> String {
-    // SAFETY: Reads the foreground window handle.
-    class_name(unsafe { GetForegroundWindow() })
+    // SAFETY: Reads the foreground window handle and its process id.
+    let (hwnd, pid) = unsafe {
+        let hwnd = GetForegroundWindow();
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        (hwnd, pid)
+    };
+    let program = process_image(pid)
+        .and_then(|image| image.rsplit(['\\', '/']).next().map(str::to_owned))
+        .unwrap_or_default();
+    format!("{} {program}", class_name(hwnd)).trim().to_owned()
 }
 
 fn class_name(hwnd: HWND) -> String {
@@ -1290,6 +1325,28 @@ mod tests {
         assert!(!is_program(".exe"));
         // A name ending inside a multi-byte character is no program, never a panic.
         assert!(!is_program(r"C:\app\x€ab"));
+    }
+
+    #[test]
+    fn windows_overlay_hosts_never_count_as_full_screen_apps() {
+        for host in [
+            r"C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\TextInputHost.exe",
+            r"c:\windows\SystemApps\ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost.exe",
+            r"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe",
+            r"C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe",
+        ] {
+            assert!(is_shell_overlay_host(host), "{host}");
+        }
+        // The lock screen does cover the desktop; and a game or player named
+        // like a host, outside Windows, stays a full-screen app.
+        assert!(!is_shell_overlay_host(
+            r"C:\Windows\SystemApps\Microsoft.LockApp_cw5n1h2txyewy\LockApp.exe"
+        ));
+        assert!(!is_shell_overlay_host(r"D:\Games\SearchHost.exe"));
+        assert!(!is_shell_overlay_host(
+            r"C:\Program Files\Player\player.exe"
+        ));
+        assert!(!is_shell_overlay_host("€"));
     }
 
     #[test]

@@ -233,6 +233,7 @@ impl App {
                 .wrapping_mul(4)
                 .wrapping_add(cache_kind),
             language: crate::strings::language(),
+            temperature_unit: self.config.weather_temperature_unit,
         };
         if key.visible_bounds().is_none() {
             self.suspend_weather_view();
@@ -266,7 +267,7 @@ impl App {
                 });
             let (degrees, title, glyph) = match cached.as_ref() {
                 Some(c) => (
-                    format!("{}°", c.forecast.current.temperature_c.round() as i16),
+                    weather::degrees(c.forecast.current.temperature_c, key.temperature_unit),
                     text.condition(c.forecast.current.condition),
                     glyph(c.forecast.current.condition, c.forecast.current.is_day),
                 ),
@@ -606,9 +607,14 @@ impl App {
         let text = weather::text::text(card.key.language);
         let mut items = vec![MenuItem::Header(text.title.to_owned())];
         if let Some(cache) = self.weather.service.cached(Instant::now()) {
-            items.push(MenuItem::Header(format!(
-                "{:.0}° · {}",
+            let degrees = weather::degrees(
                 cache.forecast.current.temperature_c,
+                card.key.temperature_unit,
+            );
+            items.push(MenuItem::Header(format!(
+                "{}{} · {}",
+                degrees.trim_end_matches('°'),
+                card.key.temperature_unit.symbol(),
                 text.condition(cache.forecast.current.condition)
             )));
         }

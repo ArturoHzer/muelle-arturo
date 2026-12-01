@@ -113,9 +113,10 @@ fn run_dock(recovered: bool) -> Result<()> {
 
     recovery::configure(recovered);
     let startup = std::time::Instant::now();
-    muelle_shell::log::line(concat!(
-        "proceso iniciado, versión ",
-        env!("CARGO_PKG_VERSION")
+    muelle_shell::log::line(&format!(
+        "proceso iniciado, versión {}; Windows lo creó hace {} ms",
+        env!("CARGO_PKG_VERSION"),
+        launch_delay_ms().map_or_else(|| "?".to_owned(), |ms| ms.to_string())
     ));
     // Keep the recovery channel alive through startup errors and final cleanup.
     let _recovery_event = guard::spawn()?;
@@ -130,6 +131,35 @@ fn run_dock(recovered: bool) -> Result<()> {
     taskbar::give_back_on_exit();
     muelle_shell::log::flush();
     result
+}
+
+/// Time between Windows creating this process and its first line of code.
+/// At sign-in that is mostly antivirus holding an image it has not yet
+/// trusted, which no code in the process can shorten; logged to tell it apart
+/// from Muelle's own startup.
+fn launch_delay_ms() -> Option<u64> {
+    use windows::Win32::{
+        Foundation::FILETIME,
+        System::{
+            SystemInformation::GetSystemTimeAsFileTime,
+            Threading::{GetCurrentProcess, GetProcessTimes},
+        },
+    };
+    let ticks =
+        |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+    let (mut created, mut exited, mut kernel, mut user) = Default::default();
+    // SAFETY: Queries this process's own times into local out-parameters.
+    unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &mut created,
+            &mut exited,
+            &mut kernel,
+            &mut user,
+        )
+        .ok()?;
+        Some(ticks(GetSystemTimeAsFileTime()).saturating_sub(ticks(created)) / 10_000)
+    }
 }
 
 fn initialize_dock() -> Result<()> {

@@ -657,6 +657,11 @@ input:focus-visible {
   color: #ff453a;
   margin: 0;
 }
+.error p { margin: 0; }
+.error details { margin-top: 6px; }
+.error summary { cursor: pointer; }
+.error pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.error .push { margin-top: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   .toggle,

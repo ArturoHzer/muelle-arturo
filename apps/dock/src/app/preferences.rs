@@ -159,6 +159,10 @@ impl App {
         let Ok(Some(saved)) = muelle_config::load(&muelle_config::default_path()) else {
             return Ok(());
         };
+        self.apply_saved_config(saved)
+    }
+
+    pub(super) fn apply_saved_config(&mut self, saved: Config) -> Result<()> {
         // Pinned and recent apps belong to the dock; the settings app only
         // changes the rest.
         let config = Config {
@@ -170,6 +174,24 @@ impl App {
         };
         if config == self.config {
             return Ok(());
+        }
+        if config.weather_temperature_unit != self.config.weather_temperature_unit {
+            let mut presentation = self.config.clone();
+            presentation.weather_temperature_unit = config.weather_temperature_unit;
+            if presentation == config {
+                // Repaint cached weather only. Keep requests, deadlines, open
+                // selections, other popups and the companion untouched.
+                self.config = config;
+                self.sync_weather();
+                return Ok(());
+            }
+        }
+        // Slider input affects the Dock alone. Reconfiguring and redrawing the
+        // menu bar costs tens of milliseconds and queues stale preview steps.
+        if dock_geometry_only(&self.config, &config) {
+            self.stop_mascot();
+            self.config = config;
+            return self.refresh_dock();
         }
         self.stop_mascot();
         if config.language != self.config.language {
@@ -423,6 +445,18 @@ impl App {
     }
 }
 
+fn dock_geometry_only(previous: &Config, next: &Config) -> bool {
+    *next
+        == Config {
+            icon_size: next.icon_size,
+            magnified_size: next.magnified_size,
+            magnification: next.magnification,
+            dock_density: next.dock_density,
+            dock_edge_gap: next.dock_edge_gap,
+            ..previous.clone()
+        }
+}
+
 #[cfg(test)]
 mod dock_preferences_tests {
     use super::super::visibility::rects_overlap;
@@ -433,6 +467,28 @@ mod dock_preferences_tests {
         spring::Spring,
     };
     use windows::Win32::Foundation::RECT;
+
+    #[test]
+    fn dock_slider_changes_skip_unrelated_menu_bar_work_but_combined_changes_do_not() {
+        let previous = Config::default();
+        let mut next = Config {
+            icon_size: 64,
+            magnified_size: 96,
+            dock_edge_gap: 24,
+            dock_density: DockDensity::Spacious,
+            magnification: false,
+            ..previous.clone()
+        };
+        assert!(dock_geometry_only(&previous, &next));
+        next.weather = !previous.weather;
+        assert!(!dock_geometry_only(&previous, &next));
+        next.weather = previous.weather;
+        next.menu_bar = !previous.menu_bar;
+        assert!(!dock_geometry_only(&previous, &next));
+        next.menu_bar = previous.menu_bar;
+        next.appearance = muelle_config::Appearance::Dark;
+        assert!(!dock_geometry_only(&previous, &next));
+    }
 
     #[test]
     fn dock_menu_toggles_the_selected_mode_without_creating_combined_policies() -> Result<()> {

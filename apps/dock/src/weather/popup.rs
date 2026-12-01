@@ -46,6 +46,7 @@ pub struct Context {
     pub scale: f32,
     pub look: Look,
     pub language: Language,
+    pub temperature_unit: muelle_config::WeatherTemperatureUnit,
     pub revision: u64,
     pub hour: i64,
     pub has_data: bool,
@@ -56,6 +57,7 @@ impl Context {
             && self.scale == other.scale
             && self.look == other.look
             && self.language == other.language
+            && self.temperature_unit == other.temperature_unit
             && self.revision == other.revision
             && self.hour == other.hour
             && self.has_data == other.has_data
@@ -488,6 +490,7 @@ mod tests {
                                 glass,
                             },
                             language: Language::Es,
+                            temperature_unit: Default::default(),
                             revision: 1,
                             hour: 0,
                             has_data: true,

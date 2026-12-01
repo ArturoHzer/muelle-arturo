@@ -162,6 +162,12 @@ export function WeatherSettings({ config, texts: t, onChange }: {
         { value: "auto", label: t.weatherAutomatic }, { value: "city", label: t.weatherChooseCity },
       ]} />
     </SubRow>
+    <SubRow label={t.weatherTemperatureUnit} open={!!config.weather}>
+      <Select label={t.weatherTemperatureUnit} value={config.weatherTemperatureUnit ?? "celsius"}
+        onChange={(weatherTemperatureUnit) => onChange({ weatherTemperatureUnit })} options={[
+          { value: "celsius", label: t.weatherCelsius }, { value: "fahrenheit", label: t.weatherFahrenheit },
+        ]} />
+    </SubRow>
     <SubRow label={autoCity || t.weatherAutomatic} hint={message || undefined} open={!!config.weather && mode === "auto"} stacked>
       <div className="weather-settings-actions" aria-live="polite">
         <span className="sr-only" role="status">{message}</span>

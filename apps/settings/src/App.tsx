@@ -69,8 +69,8 @@ interface ProgressEvent {
   total: number | null;
 }
 
-/** Dragging a slider saves at most this often; the dock redraws on each save. */
-const SAVE_DELAY_MS = 60;
+/** Coalesce input without postponing the preview until a slider stops moving. */
+const SAVE_INTERVAL_MS = 32;
 /** How long the reset button stays armed after the first click. */
 const RESET_CONFIRM_MS = 4000;
 
@@ -82,7 +82,7 @@ export function App() {
   const animations = windowsPreferences?.animations ?? true;
   const [section, setSection] = useState<SectionId>("dock");
   const [weatherTarget, setWeatherTarget] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [version, setVersion] = useState("");
   const [updateState, setUpdateState] = useState<UpdateState>({ kind: "checking" });
   const [confirmingReset, setConfirmingReset] = useState(false);
@@ -99,6 +99,7 @@ export function App() {
 
   const flushSettings = useCallback(() => {
     window.clearTimeout(timer.current);
+    timer.current = undefined;
     if (pending.current) {
       writes.current = writes.current.then(async () => {
         // Take the patch when its turn starts. A failed earlier write can then
@@ -110,13 +111,13 @@ export function App() {
         pendingMascotPreview.current = false;
         try {
           await saveConfig(latest, previewMascot);
-          setFailed(false);
+          setFailed(null);
           return true;
-        } catch {
+        } catch (error) {
           const newerMascotChoice = pending.current && "mascotCharacter" in pending.current;
           pending.current = Object.assign({}, latest, pending.current);
           if (!newerMascotChoice) pendingMascotPreview.current ||= previewMascot;
-          setFailed(true);
+          setFailed(String(error));
           return false;
         }
       });
@@ -168,7 +169,7 @@ export function App() {
           .then((found) => alive && setUpdateState(toUpdateState(found)))
           .catch(() => alive && setUpdateState({ kind: "error" }));
       })
-      .catch(() => alive && setFailed(true));
+      .catch((error) => alive && setFailed(String(error)));
     getVersion()
       .then((current) => alive && setVersion(current))
       .catch(() => { });
@@ -243,15 +244,16 @@ export function App() {
     });
     pending.current = { ...pending.current, ...patch };
     if ("mascotCharacter" in patch) pendingMascotPreview.current = previewMascot;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flushSettings(), SAVE_DELAY_MS);
+    if (timer.current === undefined) {
+      timer.current = window.setTimeout(() => void flushSettings(), SAVE_INTERVAL_MS);
+    }
   }, [flushSettings]);
 
   const changeAutostart = useCallback((enabled: boolean) => {
     setAutostartState(enabled);
-    setAutostart(enabled).catch(() => {
+    setAutostart(enabled).catch((error) => {
       setAutostartState(!enabled);
-      setFailed(true);
+      setFailed(String(error));
     });
   }, []);
 
@@ -290,7 +292,7 @@ export function App() {
       .then(({ pinned: _pinned, recent: _recent, shortcutsFolder: _folder, ...defaults }) =>
         update(defaults),
       )
-      .catch(() => setFailed(true));
+      .catch((error) => setFailed(String(error)));
   }, [confirmingReset, update]);
 
   const appearance = config?.appearance ?? "auto";
@@ -305,12 +307,12 @@ export function App() {
   const chooseFolder = () => {
     pickFolder(config.shortcutsFolder)
       .then((folder) => folder && update({ shortcutsFolder: folder }))
-      .catch(() => setFailed(true));
+      .catch((error) => setFailed(String(error)));
   };
   const chooseClockTarget = () => {
     pickClockTarget(config.menuBarClockTarget ?? null, t.clockTargetApps, t.clockTargetAllFiles)
       .then((target) => target && update({ menuBarClockTarget: target }))
-      .catch(() => setFailed(true));
+      .catch((error) => setFailed(String(error)));
   };
   const ownMenuBarTheme = config.menuBarAppearance != null;
   const displays = windowsPreferences?.displays ?? [];
@@ -813,9 +815,14 @@ export function App() {
             </>
           )}
           {failed ? (
-            <p className="error" role="alert">
-              {t.saveError}
-            </p>
+            <div className="error" role="alert">
+              <p>{t.saveError}</p>
+              <details>
+                <summary>{t.saveErrorDetails}</summary>
+                <pre>{failed}</pre>
+              </details>
+              {pending.current ? <button type="button" className="push" onClick={() => void flushSettings()}>{t.saveRetry}</button> : null}
+            </div>
           ) : null}
         </div>
       </main>

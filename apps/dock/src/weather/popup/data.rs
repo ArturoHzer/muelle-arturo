@@ -11,6 +11,7 @@ use windows_collections::IIterable;
 
 #[derive(Default)]
 pub struct Status {
+    pub temperature_unit: muelle_config::WeatherTemperatureUnit,
     pub stale: bool,
     pub has_location: bool,
     pub failed: bool,
@@ -129,9 +130,6 @@ impl Clock {
             .map_or_else(|| "—".into(), |s| s.to_string())
     }
 }
-fn degrees(value: f32) -> String {
-    format!("{:.0}°", value.round())
-}
 impl Data {
     #[cfg(test)]
     pub fn new(forecast: Option<&Forecast>, language: Language, now: i64, state: Status) -> Self {
@@ -145,6 +143,7 @@ impl Data {
         selection: Selection,
     ) -> Self {
         let Status {
+            temperature_unit,
             stale,
             has_location,
             failed,
@@ -153,6 +152,8 @@ impl Data {
         } = state;
         let stale = stale || forecast.is_some_and(|f| now.saturating_sub(f.current.time) > 30 * 60);
         let t = crate::weather::text::text(language);
+        let title = format!("{} · {}", t.title, temperature_unit.symbol());
+        let degrees = |value| crate::weather::degrees(value, temperature_unit);
         let p = text::text(language);
         let location = if saved {
             t.saved_location
@@ -174,7 +175,7 @@ impl Data {
         };
         let mut view = Self {
             selection: Selection::default(),
-            title: t.title.into(),
+            title: title.clone(),
             hourly_title: p.hourly.into(),
             future: false,
             previous_hours: false,
@@ -238,7 +239,7 @@ impl Data {
             && view.future
         {
             let label = time(day.time, true);
-            view.title = format!("{} · {}", t.title, label);
+            view.title = format!("{} · {}", title, label);
             view.hourly_title = format!("{} · {}", p.hours, label);
             // A future day is not a current observation. Its main icon and
             // details are filled from the selected hourly row below.
@@ -312,7 +313,7 @@ impl Data {
                 view.glyph = hour.glyph;
                 view.title = format!(
                     "{} · {} · {}",
-                    t.title,
+                    title,
                     selected.map_or_else(
                         || p.today.into(),
                         |d| if calendar_day(d.time) == today {
@@ -360,6 +361,101 @@ impl Data {
 mod tests {
     use super::*;
     #[test]
+    fn fahrenheit_converts_every_temperature_without_changing_cached_data_or_other_units()
+    -> Result<()> {
+        use muelle_config::WeatherTemperatureUnit::{Celsius, Fahrenheit};
+        let mut forecast = muelle_weather::decode(include_bytes!(
+            "../../../../../crates/muelle-weather/tests/forecast.json"
+        ))?;
+        forecast.current.temperature_c = 20.3;
+        forecast.current.feels_like_c = Some(-40.0);
+        let now = forecast.current.time;
+        let c = Data::new(
+            Some(&forecast),
+            Language::En,
+            now,
+            Status {
+                has_location: true,
+                ..Default::default()
+            },
+        );
+        let f = Data::new(
+            Some(&forecast),
+            Language::En,
+            now,
+            Status {
+                temperature_unit: Fahrenheit,
+                has_location: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(c.degrees, "20°");
+        assert_eq!(
+            f.degrees, "69°",
+            "convert the raw temperature before rounding"
+        );
+        assert_eq!(f.feels, "-40°");
+        assert!(f.title.contains("°F"));
+        assert!(c.title.contains("°C"));
+        assert_eq!(
+            c.range, f.range,
+            "relative temperature bars keep their geometry"
+        );
+        assert_eq!(c.wind, f.wind);
+        for row in &f.days {
+            let day = forecast
+                .days
+                .iter()
+                .find(|d| d.time == row.time)
+                .ok_or_else(|| anyhow::anyhow!("day"))?;
+            assert_eq!(row.low, crate::weather::degrees(day.low_c, Fahrenheit));
+            assert_eq!(row.high, crate::weather::degrees(day.high_c, Fahrenheit));
+        }
+        for row in f.hours.iter().filter(|h| h.time.is_some()) {
+            let source = forecast
+                .hours
+                .iter()
+                .find(|h| Some(h.time) == row.time)
+                .ok_or_else(|| anyhow::anyhow!("hour"))?;
+            assert_eq!(
+                row.degrees,
+                crate::weather::degrees(source.temperature_c, Fahrenheit)
+            );
+            let selected = Data::for_selection(
+                Some(&forecast),
+                Language::En,
+                now,
+                Status {
+                    temperature_unit: Fahrenheit,
+                    has_location: true,
+                    ..Default::default()
+                },
+                Selection {
+                    day: f.selection.day,
+                    page: 0,
+                    hour: row.time,
+                },
+            );
+            assert_eq!(selected.degrees, row.degrees);
+        }
+        assert_eq!(forecast.current.temperature_c, 20.3);
+        assert_eq!(crate::weather::degrees(-0.1, Celsius), "0°");
+        // A backup's missing feels-like field remains absent in either unit.
+        forecast.current.feels_like_c = None;
+        let backup = Data::new(
+            Some(&forecast),
+            Language::En,
+            now,
+            Status {
+                temperature_unit: Fahrenheit,
+                has_location: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(backup.feels, "—");
+        Ok(())
+    }
+    #[test]
     fn backup_without_today_extrema_still_opens_on_current_conditions() -> Result<()> {
         let mut forecast = muelle_weather::decode(include_bytes!(
             "../../../../../crates/muelle-weather/tests/forecast.json"
@@ -377,7 +473,10 @@ mod tests {
         );
         assert!(!data.future);
         assert_eq!(data.selection.day, None);
-        assert_eq!(data.degrees, degrees(forecast.current.temperature_c));
+        assert_eq!(
+            data.degrees,
+            crate::weather::degrees(forecast.current.temperature_c, Default::default())
+        );
         assert_eq!(data.hours[0].time, None);
         Ok(())
     }

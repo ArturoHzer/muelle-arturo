@@ -18,6 +18,8 @@ mod placement;
 mod preview_tests;
 #[path = "mascot/santa.rs"]
 mod santa;
+#[path = "mascot/workout.rs"]
+pub(crate) mod workout;
 
 use std::time::{Duration, Instant};
 
@@ -1006,8 +1008,45 @@ fn pose_image(character: Character, face: Face, step: bool, cell: u32) -> IconIm
     }
 }
 
+/// Exercise faces use bare bodies: the lifting rig supplies both arms and hands.
+pub(crate) fn workout_image(character: Character, face: Face, cell: u32) -> IconImage {
+    if let Some(pet) = pet(character) {
+        // Pose-specific fists belong to greetings/resting, not to the lifting
+        // rig. Render the bare sprite so the animated grip is its only hands.
+        let mut grid = Pet {
+            pose: still,
+            ..*pet
+        }
+        .body(Face::Neutral, false);
+        if character == Character::Santa {
+            // The gripping arms replace the resting sleeves and hands.
+            for row in grid.iter_mut().take(28).skip(23) {
+                row[..6].fill(b'.');
+                row[21..].fill(b'.');
+            }
+        }
+        for (row, column, color) in pet.marks(face) {
+            grid[row][column] = color;
+        }
+        paint(&grid, cell)
+    } else {
+        let mut grid = crab_grid(face, false);
+        for row in grid.iter_mut().take(9).skip(5) {
+            row[..3].fill(b'.');
+            row[19..].fill(b'.');
+            row[3] = b'k';
+            row[18] = b'k';
+        }
+        paint(&grid, cell)
+    }
+}
+
 /// The crab with `face`, legs standing or mid-step, `cell` pixels a cell.
 fn crab_image(face: Face, step: bool, cell: u32) -> IconImage {
+    paint(&crab_grid(face, step), cell)
+}
+
+fn crab_grid(face: Face, step: bool) -> Vec<Vec<u8>> {
     let mut grid: Vec<Vec<u8>> = BODY
         .iter()
         .chain(LEGS[usize::from(step)].iter())
@@ -1020,7 +1059,7 @@ fn crab_image(face: Face, step: bool, cell: u32) -> IconImage {
     for &(row, column, cell) in face.marks() {
         grid[row][column] = cell;
     }
-    paint(&grid, cell)
+    grid
 }
 
 fn emote_image(emote: Emote, cell: u32) -> IconImage {

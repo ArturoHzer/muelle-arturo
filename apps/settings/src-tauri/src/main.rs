@@ -49,7 +49,10 @@ async fn set_config(
         let preview_mascot =
             preview_mascot.unwrap_or(false) && patch.contains_key("mascotCharacter");
         let config = muelle_config::update_preferences(&muelle_config::default_path(), patch)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| {
+                muelle_shell::log::line(&format!("guardar ajustes: {error}"));
+                error.to_string()
+            })?;
         dock_link::notify_config_changed_with_preview(preview_mascot);
         Ok(config)
     })

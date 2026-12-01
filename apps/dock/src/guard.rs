@@ -14,9 +14,10 @@ use windows::{
     Win32::{
         Foundation::{HANDLE, LPARAM, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM},
         System::Threading::{
-            CreateEventW, EVENT_MODIFY_STATE, NORMAL_PRIORITY_CLASS, OpenEventW, OpenProcess,
-            PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, SYNCHRONIZATION_SYNCHRONIZE, SetEvent,
-            TerminateProcess, WaitForMultipleObjects, WaitForSingleObject,
+            CreateEventW, EVENT_MODIFY_STATE, GetExitCodeProcess, NORMAL_PRIORITY_CLASS,
+            OpenEventW, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+            PROCESS_TERMINATE, SYNCHRONIZATION_SYNCHRONIZE, SetEvent, TerminateProcess,
+            WaitForMultipleObjects, WaitForSingleObject,
         },
         UI::WindowsAndMessaging::{
             FindWindowW, GetSystemMetrics, GetWindowThreadProcessId, PostMessageW, SM_SHUTTINGDOWN,
@@ -135,15 +136,48 @@ pub fn spawn() -> Result<Channels> {
         )?)
     };
     let exe = env::current_exe().context("no se pudo localizar muelle.exe")?;
-    Command::new(exe)
-        .args([FLAG, &std::process::id().to_string()])
-        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
-        .spawn()
+    // Creating a process maps and scans its image synchronously; just after
+    // sign-in, while antivirus is still starting, that took 1.6 s on the UI's
+    // critical path. The dock does not need the guard to draw: it only hides
+    // the Windows taskbar once the guard confirms it is watching (`wait_ready`).
+    std::thread::Builder::new()
+        .name("muelle-guard-launch".into())
+        .spawn(move || {
+            let launched = Command::new(exe)
+                .args([FLAG, &std::process::id().to_string()])
+                .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+                .spawn();
+            if let Err(error) = launched {
+                muelle_shell::log::line(&format!("no se pudo lanzar el proceso guardián: {error}"));
+            }
+        })
         .context("no se pudo lanzar el proceso guardián")?;
     Ok(Channels {
         _restart: event,
         _ready: ready,
     })
+}
+
+/// Whether this dock's guard is running and watching it, waiting at most
+/// `timeout`. Blocks, so call it off the UI thread. Without a guard, nothing
+/// would give the taskbar back if the dock crashed, so it must not be hidden.
+pub fn wait_ready(timeout: Duration) -> bool {
+    wait_ready_for(std::process::id(), timeout)
+}
+
+fn wait_ready_for(pid: u32, timeout: Duration) -> bool {
+    // SAFETY: The event name is local to this session and contains only a
+    // PID; `run_dock` keeps the dock's event alive for the whole process.
+    unsafe {
+        let Ok(ready) = OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, &ready_event(pid)) else {
+            return false;
+        };
+        let ready = Owned::new(ready);
+        WaitForSingleObject(
+            *ready,
+            u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX),
+        ) == WAIT_OBJECT_0
+    }
 }
 
 /// Watchdog body: restores the taskbar after exit or a sustained UI hang.
@@ -152,12 +186,20 @@ pub fn run(pid: u32) -> Result<()> {
     power::run_as_background_process();
     // A fast startup failure can end the dock before this child opens it.
     // The taskbar still needs to be restored in that case.
-    let process = match unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, false, pid) }
-    {
+    let process = match unsafe {
+        OpenProcess(
+            PROCESS_SYNCHRONIZE | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            pid,
+        )
+    } {
         Ok(process) => unsafe { Owned::new(process) },
         Err(error) => {
-            eprintln!("muelle: el guardián no pudo abrir el dock: {error}");
+            muelle_shell::log::line(&format!(
+                "el guardián no pudo abrir el dock (pid {pid}): {error}"
+            ));
             restore_desktop();
+            muelle_shell::log::flush();
             return Ok(());
         }
     };
@@ -216,6 +258,19 @@ fn watch(pid: u32, process: HANDLE, recovery: HANDLE) -> Result<bool> {
         let wait =
             unsafe { WaitForMultipleObjects(&[process, recovery], false, HEALTH_INTERVAL_MS) };
         if wait == WAIT_OBJECT_0 {
+            let mut code = 0;
+            // The handle is already signaled, so this is the final status,
+            // not STILL_ACTIVE. Do not resume a corrupted process or add a
+            // second automatic retry policy on top of Task Scheduler.
+            match unsafe { GetExitCodeProcess(process, &mut code) } {
+                Ok(()) if code != 0 => muelle_shell::log::line(&format!(
+                    "el dock terminó de forma anormal (pid {pid}), código 0x{code:08X}"
+                )),
+                Err(error) => muelle_shell::log::line(&format!(
+                    "no se pudo leer el estado final del dock: {error}"
+                )),
+                _ => {}
+            }
             // The UI may exit immediately after signaling its device loss.
             return Ok(unsafe { WaitForSingleObject(recovery, 0) } == WAIT_OBJECT_0);
         }
@@ -340,6 +395,11 @@ mod tests {
         // Runs only in a dedicated child created by these tests, never the
         // user's dock or Explorer. No windows or shell settings are changed.
         let mode = env::var("MUELLE_RECOVERY_TEST_CHILD").unwrap_or_default();
+        if mode == "access-violation-status" {
+            // Model Windows' reported exit code without corrupting memory or
+            // generating a WER dump on the developer's machine.
+            std::process::exit(0xC0000005u32 as i32);
+        }
         if mode == "blocked" {
             std::thread::sleep(Duration::from_secs(30));
         }
@@ -415,6 +475,43 @@ mod tests {
         assert!(!watch(child.0.id(), child.handle(), *request)?);
         unsafe { SetEvent(*request)? };
         assert!(watch(child.0.id(), child.handle(), *request)?);
+        Ok(())
+    }
+
+    #[test]
+    fn the_taskbar_waits_for_a_guard_that_has_confirmed_it_is_watching() -> Result<()> {
+        // A PID no real process has here, so parallel tests cannot share the event.
+        let pid = u32::MAX - 0x4D55;
+        // No channel yet (the guard is still being launched): never ready.
+        assert!(!wait_ready_for(pid, Duration::from_millis(20)));
+        let ready = unsafe { Owned::new(CreateEventW(None, true, false, &ready_event(pid))?) };
+        // The channel exists but the guard has not opened it: still not ready.
+        assert!(!wait_ready_for(pid, Duration::from_millis(20)));
+        // A guard waiting for its launch is woken as soon as it confirms.
+        let waiter = std::thread::spawn(move || wait_ready_for(pid, Duration::from_secs(5)));
+        std::thread::sleep(Duration::from_millis(30));
+        unsafe { SetEvent(*ready)? };
+        let woken = waiter
+            .join()
+            .map_err(|_| anyhow::anyhow!("the waiting thread panicked"))?;
+        assert!(woken);
+        Ok(())
+    }
+
+    #[test]
+    fn native_failure_status_does_not_create_an_unbounded_restart_loop() -> Result<()> {
+        let child = TestChild::spawn("access-violation-status")?;
+        let request = unsafe { Owned::new(CreateEventW(None, true, false, None)?) };
+        assert_eq!(
+            unsafe { WaitForSingleObject(child.handle(), 5_000) },
+            WAIT_OBJECT_0
+        );
+        let mut code = 0;
+        unsafe {
+            GetExitCodeProcess(child.handle(), &mut code)?;
+        }
+        assert_eq!(code, 0xC0000005);
+        assert!(!watch(child.0.id(), child.handle(), *request)?);
         Ok(())
     }
 

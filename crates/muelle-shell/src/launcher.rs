@@ -1,3 +1,5 @@
+mod flyouts;
+
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
@@ -60,6 +62,11 @@ pub fn open_as_admin(id: &str) -> Result<(), LaunchError> {
 }
 
 fn shell_execute(verb: PCWSTR, id: &str, arguments: Option<&str>) -> Result<(), LaunchError> {
+    // Launches normally run in Muelle's shell worker/helper. Dismiss a shell
+    // panel before asking the new process for focus, just as a taskbar click does.
+    if let Some(panel) = flyouts::foreground() {
+        let _ = flyouts::dismiss(panel);
+    }
     let profile = crate::browser_profiles::Profile::parse(id);
     if crate::browser_profiles::is_profile(id) && profile.is_none() {
         return Err(LaunchError {
@@ -463,6 +470,24 @@ pub fn close(windows: &[isize]) {
 ///
 /// If all windows are minimized, restores only the first one, as macOS does.
 pub fn activate(windows: &[isize]) {
+    if let Some(panel) = flyouts::foreground() {
+        let panel = panel.0 as isize;
+        let windows = windows.to_vec();
+        // A panel may lock activation during its close animation. Wait only on
+        // this short-lived worker; the UI and the restore flight keep running.
+        if let Err(error) = std::thread::Builder::new()
+            .name("muelle-dismiss-panel".into())
+            .spawn(move || {
+                let _ = flyouts::dismiss(HWND(panel as *mut _));
+                // Restoration still works if Windows refuses dismissal/focus.
+                // Request activation once, respecting its normal foreground lock.
+                activate_with(&windows, |front| unsafe { bring_to_front(front) });
+            })
+        {
+            crate::log::line(&format!("cerrar panel de Windows: {error}"));
+        }
+        return;
+    }
     activate_with(windows, |front| {
         // SAFETY: The activation helper validates the handle before calling us.
         unsafe { bring_to_front(front) }

@@ -1,14 +1,16 @@
 //! A retained, click-through companion. No frame or pointer polling: each act
 //! is one compositor animation, scheduled by a one-shot timer between acts.
 //!
-//! On the dock it rests, blinks, smiles, hops and walks along the rim. Now
-//! and then it hops away and walks inside the menu bar for a while, smaller,
+//! On the dock it rests, lifts weights, blinks, smiles, hops and walks along the rim. Now
+//! and then it hops away, walks and lifts inside the menu bar, smaller,
 //! then comes back (see `App::travel_companion`). Turned on, it says hello
 //! with a double hop.
 
 use super::{
-    Character, Face, Gfx, Place, create_window, placement::Geometry, pose_image, pose_image_sized,
-    sprite,
+    Character, Face, Gfx, Place, create_window,
+    placement::Geometry,
+    pose_image, pose_image_sized, sprite,
+    workout::{self, Workout},
 };
 use anyhow::Result;
 use std::{
@@ -180,12 +182,13 @@ enum Act {
     Smile,
     Hop(u8),
     Walk(Spot),
+    Workout,
     Appear,
     Leave,
     Travel,
 }
 
-/// The dock's round, about 40 seconds. With `trip`, it ends by leaving for
+/// The dock's round, about 50 seconds. With `trip`, it ends by leaving for
 /// the menu bar.
 fn dock_cycle(trip: bool) -> Vec<Act> {
     let secs = Duration::from_secs_f32;
@@ -193,6 +196,8 @@ fn dock_cycle(trip: bool) -> Vec<Act> {
         Act::Rest(secs(3.5)),
         Act::Walk(Spot::Away),
         Act::Rest(secs(2.5)),
+        Act::Workout,
+        Act::Rest(secs(3.0)),
         Act::Blink,
         Act::Rest(secs(4.5)),
         Act::Hop(1),
@@ -216,6 +221,8 @@ fn bar_cycle() -> Vec<Act> {
         Act::Walk(Spot::Away),
         Act::Smile,
         Act::Rest(secs(1.2)),
+        Act::Workout,
+        Act::Rest(secs(0.8)),
         Act::Blink,
         Act::Rest(secs(0.8)),
         Act::Walk(Spot::Home),
@@ -242,6 +249,7 @@ pub struct Companion {
     blink: SpriteVisual,
     happy: SpriteVisual,
     love: SpriteVisual,
+    workout: Option<Workout>,
     /// Takes the pointer over it while it stands still (see
     /// `create_hit_window`); none on a side dock, where it is turned.
     hit: Option<HWND>,
@@ -293,9 +301,10 @@ impl Companion {
         );
         let on_bar = matches!(place, Place::Bar { .. });
         let (home, away) = if on_bar {
-            // In from the stretch's start, across to its end.
+            // Leave room for the plates at both ends of the free stretch.
             let room = (turn.width - crab.0).max(0.0);
-            (0.0, room)
+            let (left, right) = workout::Rig::new(character, crab, turn.width).insets();
+            (left, (room - right).max(left))
         } else {
             let (left, home) = stops(turn.width, crab.0, scale);
             (home, left)
@@ -358,6 +367,7 @@ impl Companion {
                 blink,
                 happy,
                 love,
+                workout: None,
                 hit,
                 origin: (rect.left, rect.top),
                 size: crab,
@@ -455,6 +465,9 @@ impl Companion {
     }
 
     fn reset_pose(&self) -> Result<()> {
+        if let Some(workout) = &self.workout {
+            workout.stop()?;
+        }
         self.path.StopAnimation(h!("Offset"))?;
         self.path.StopAnimation(h!("Opacity"))?;
         // A stopped fade keeps the opacity it had reached: back to whole.
@@ -524,6 +537,31 @@ impl Companion {
                 };
                 self.walk(gfx, to)?
             }
+            Act::Workout => {
+                let room = Geometry::new(self.character, self.place, self.scale)
+                    .turn
+                    .width;
+                if self.workout.is_none() {
+                    let view = Workout::new(
+                        gfx,
+                        self.character,
+                        self.size,
+                        (self.scale * 1.6).round().max(2.0) as u32,
+                        room,
+                    )?;
+                    self.path.Children()?.InsertAtTop(&view.root)?;
+                    self.workout = Some(view);
+                }
+                if let Some(workout) = &self.workout {
+                    let (left, right) = workout.rig.insets();
+                    self.x = self.x.clamp(left, (room - self.size.0 - right).max(left));
+                    self.path
+                        .SetOffset(Vector3::new(self.x, self.ground, 0.0))?;
+                    self.neutral.SetOpacity(0.0)?;
+                    workout.start(gfx)?;
+                }
+                workout::DURATION
+            }
             Act::Appear => {
                 self.show(&self.happy)?;
                 self.fade(gfx, &[(0.0, 0.0), (0.35, 1.0), (1.0, 1.0)], APPEAR)?;
@@ -542,7 +580,7 @@ impl Companion {
             }
         };
         // It takes the pointer only while it stands where it is.
-        self.place_hit(!matches!(act, Act::Walk(_) | Act::Leave));
+        self.place_hit(!matches!(act, Act::Walk(_) | Act::Leave | Act::Workout));
         Ok(Next::Wait(delay))
     }
 
@@ -745,6 +783,20 @@ mod tests {
             .collect();
         assert_eq!(walks, [&Act::Walk(Spot::Away), &Act::Walk(Spot::Home)]);
         assert_eq!(&acts[acts.len() - 2..], [Act::Leave, Act::Travel]);
+        assert_eq!(acts.iter().filter(|act| **act == Act::Workout).count(), 1);
+    }
+
+    #[test]
+    fn each_dock_cycle_includes_one_complete_workout() {
+        for trip in [false, true] {
+            assert_eq!(
+                dock_cycle(trip)
+                    .iter()
+                    .filter(|act| **act == Act::Workout)
+                    .count(),
+                1
+            );
+        }
     }
 
     #[test]
@@ -818,6 +870,12 @@ mod tests {
                         top: -32000,
                         bottom: -32000 + (28.0 * scale) as i32,
                     },
+                    Place::Along {
+                        left: -32000,
+                        right: -31200,
+                        top: -32000,
+                        edge: DockEdge::Right,
+                    },
                 ];
                 for place in places {
                     let mut view =
@@ -826,7 +884,7 @@ mod tests {
                     let hwnd = view.hwnd;
                     let poses = view.path.Children()?;
                     assert_eq!(poses.Count()?, 5);
-                    let retained = poses.First()?.Current()?;
+                    let retained = view.neutral.Brush()?;
                     assert_eq!(view.set_motion(false)?, None);
                     assert_eq!(view.advance(&gfx)?, Next::Wait(Duration::MAX));
                     // Turned on: hello at once, two hops.
@@ -842,9 +900,38 @@ mod tests {
                         }
                     }
                     assert!(traveled, "{character:?} {place:?}");
+                    {
+                        let workout = view
+                            .workout
+                            .as_ref()
+                            .ok_or_else(|| anyhow::anyhow!("missing cached workout"))?;
+                        let cached = workout.root.clone();
+                        let body = cached
+                            .Children()?
+                            .First()?
+                            .Current()?
+                            .cast::<ContainerVisual>()?;
+                        for face in body.Children()? {
+                            assert_eq!(face.Size()?, Vector2::new(view.size.0, view.size.1));
+                        }
+                        // An interrupted lift must leave neither equipment nor
+                        // moving limbs behind when reduced motion takes over.
+                        view.set_motion(false)?;
+                        assert_eq!(cached.Opacity()?, 0.0);
+                        assert_eq!(view.neutral.Opacity()?, 1.0);
+                        assert!(view.set_motion(true)?.is_some());
+                        view.script = VecDeque::from([Act::Workout]);
+                        assert_eq!(view.advance(&gfx)?, Next::Wait(workout::DURATION));
+                        assert!(!view.still);
+                        assert_eq!(view.workout.as_ref().map(|w| &w.root), Some(&cached));
+                        assert_eq!(cached.Opacity()?, 1.0);
+                        assert_eq!(view.set_motion(false)?, None);
+                        assert_eq!(cached.Opacity()?, 0.0);
+                        assert_eq!(view.neutral.Opacity()?, 1.0);
+                    }
                     assert_eq!(view.x, view.home);
                     assert_eq!(
-                        poses.First()?.Current()?,
+                        view.neutral.Brush()?,
                         retained,
                         "acts must not regenerate sprite textures"
                     );

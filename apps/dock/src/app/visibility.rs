@@ -380,7 +380,7 @@ impl App {
 
     /// Posts `message` to the dock once the compositor has taken everything
     /// changed so far.
-    fn on_commit(&self, message: u32) -> Result<()> {
+    pub(super) fn on_commit(&self, message: u32) -> Result<()> {
         let input = self.input.0 as isize;
         self.gfx.compositor.RequestCommitAsync()?.SetCompleted(
             &AsyncActionCompletedHandler::new(move |_, _| {

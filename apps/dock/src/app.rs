@@ -149,6 +149,9 @@ const DOCK_MOVED: u32 = WM_APP + 13;
 /// The badges apps keep in Windows' notification platform changed (see
 /// `muelle_shell::app_badges`).
 const APP_BADGES_CHANGED: u32 = WM_APP + 14;
+/// The dock's first frame is on screen: the menu bar can start (see
+/// `App::start_menu_bar`).
+const MENU_BAR_START: u32 = WM_APP + 15;
 /// Shows the dock's window anyway if that word never comes.
 const DOCK_MOVED_LIMIT: std::time::Duration = std::time::Duration::from_millis(400);
 const TASKBAR_PREFS_CHANGED: u32 = WM_APP + 10;
@@ -193,6 +196,9 @@ const MAX_SNAPSHOTS: usize = 4;
 const TASKBAR_TIMER: usize = 3;
 const TASKBAR_DELAY_MS: u32 = 600;
 const TASKBAR_MAX_ATTEMPTS: u8 = 50;
+/// How long one attempt to hide the taskbar waits for the guard to start.
+/// Just after sign-in, antivirus can hold its launch for several seconds.
+const GUARD_READY_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
 const TRIM_TIMER: usize = 4;
 const TRIM_DELAY_MS: u32 = 3000;
 const BIN_TIMER: usize = 5;

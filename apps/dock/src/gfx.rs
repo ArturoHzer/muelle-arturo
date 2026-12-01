@@ -3,6 +3,11 @@
 
 #[path = "gfx/backdrop.rs"]
 mod backdrop;
+#[path = "gfx/fitness.rs"]
+pub(crate) mod fitness;
+#[cfg(test)]
+#[path = "gfx/startup_tests.rs"]
+mod startup_tests;
 #[path = "gfx/weather.rs"]
 mod weather;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -48,12 +53,12 @@ use windows::{
                 D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
                 D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
                 D2D1_PRIMITIVE_BLEND_COPY, D2D1_PRIMITIVE_BLEND_SOURCE_OVER, D2D1_ROUNDED_RECT,
-                D2D1CreateDevice, ID2D1Device, ID2D1DeviceContext,
+                D2D1CreateDevice, ID2D1Device, ID2D1DeviceContext, ID2D1Multithread,
             },
             Direct3D::D3D_DRIVER_TYPE_WARP,
             Direct3D11::{
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_SINGLETHREADED,
-                D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
+                ID3D11Device,
             },
             DirectWrite::{
                 DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -158,12 +163,18 @@ impl Gfx {
         // Keep pipeline state and live resources intact. Flush is asynchronous;
         // no GPU wait, device reset or operation on another app's device.
         unsafe {
-            self.d3d.GetImmediateContext()?.Flush();
+            let context = self.d3d.GetImmediateContext()?;
+            let threading: ID2D1Multithread = self._d2d.GetFactory()?.cast()?;
+            // Explicit D3D calls must share D2D's factory lock. All fallible
+            // setup is outside the lock, keeping Enter/Leave balanced.
+            threading.Enter();
+            context.Flush();
+            threading.Leave();
         }
         Ok(())
     }
     pub fn new() -> Result<Self> {
-        let compositor = Compositor::new()?;
+        let compositor = Compositor::new().context("inicio gráfico: crear el compositor")?;
         // SAFETY: D3D writes only to the initialized output slot; the returned
         // device is immediately wrapped in an owned COM interface.
         let (d3d, d2d, graphics) = unsafe {
@@ -172,19 +183,23 @@ impl Gfx {
                 None,
                 D3D_DRIVER_TYPE_WARP,
                 HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED,
+                // The device is shared with Windows Composition. Do not opt
+                // out of D3D safety or D2D's inherited factory protection.
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                 None,
                 D3D11_SDK_VERSION,
                 Some(&mut d3d),
                 None,
                 None,
-            )?;
+            )
+            .context("inicio gráfico: crear el dispositivo Direct3D WARP")?;
             let d3d = d3d.context("Direct3D no devolvió un dispositivo")?;
-            let dxgi: IDXGIDevice = d3d.cast()?;
-            let d2d = D2D1CreateDevice(&dxgi, None)?;
+            let dxgi: IDXGIDevice = d3d.cast().context("inicio gráfico: obtener DXGI")?;
+            let d2d = D2D1CreateDevice(&dxgi, None).context("inicio gráfico: crear Direct2D")?;
             let graphics = compositor
                 .cast::<ICompositorInterop>()?
-                .CreateGraphicsDevice(&d2d)?;
+                .CreateGraphicsDevice(&d2d)
+                .context("inicio gráfico: asociar Direct2D al compositor")?;
             (d3d, d2d, graphics)
         };
         Ok(Self {
@@ -192,7 +207,10 @@ impl Gfx {
             graphics,
             d3d,
             _d2d: d2d,
-            dwrite: unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)? },
+            dwrite: unsafe {
+                DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)
+                    .context("inicio gráfico: crear DirectWrite")?
+            },
             on_error: None,
         })
     }

@@ -111,6 +111,129 @@ fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
 }
 
 #[test]
+#[ignore = "Offscreen cached-weather replay only; no live app, settings writes, location or HTTP"]
+fn temperature_change_repaints_cached_weather_without_restarting_requests_or_other_ui() -> Result<()>
+{
+    use muelle_config::{
+        WeatherLocation,
+        WeatherTemperatureUnit::{Celsius, Fahrenheit},
+    };
+    use muelle_weather::{Coordinates, Demand};
+    use std::time::Instant;
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    app.config.weather = true;
+    mount(app, DockEdge::Bottom)?;
+    app.config.weather_location = WeatherLocation::from_degrees(-12.05, -77.04, 1);
+    app.weather.configured = Some((
+        true,
+        app.config.weather_location_mode,
+        app.config.weather_location,
+        None,
+    ));
+    let now = Instant::now();
+    app.weather
+        .service
+        .configure(true, Some(Coordinates::new(-12.05, -77.04)?));
+    let ticket = app
+        .weather
+        .service
+        .begin(
+            now,
+            Demand {
+                visible: true,
+                online: true,
+                energy_saver: false,
+            },
+        )
+        .ok_or_else(|| anyhow::anyhow!("seed forecast"))?;
+    let mut forecast = muelle_weather::decode(include_bytes!(
+        "../../../../../crates/muelle-weather/tests/forecast.json"
+    ))?;
+    forecast.current.temperature_c = 20.3;
+    assert!(app.weather.service.finish(ticket, Ok(forecast), now));
+    app.sync_weather();
+    let card = app
+        .weather
+        .card
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("card"))?
+        .hwnd();
+    let due = app.weather.due;
+    let context = app
+        .weather_popup_context()
+        .ok_or_else(|| anyhow::anyhow!("context"))?;
+    let before = app.weather_popup_data(context);
+    let popup = crate::weather::popup::Popup::new(&app.gfx, context, &before)?;
+    let selection = popup.selection();
+    let popup_hwnd = popup.hwnd();
+    app.weather.popup = Some(popup); // No show/capture/focus on the user's desktop.
+    for unit in [Fahrenheit, Celsius, Fahrenheit] {
+        let mut config = app.config.clone();
+        config.weather_temperature_unit = unit;
+        app.apply_saved_config(config)?;
+        assert!(
+            muelle_shell::tracker::title(card.0 as isize).contains(if unit == Fahrenheit {
+                "69°F"
+            } else {
+                "20°C"
+            })
+        );
+        assert_eq!(
+            app.weather.card.as_ref().map(crate::weather::Card::hwnd),
+            Some(card)
+        );
+        assert_eq!(
+            app.weather
+                .popup
+                .as_ref()
+                .map(crate::weather::popup::Popup::hwnd),
+            Some(popup_hwnd)
+        );
+        assert_eq!(
+            app.weather
+                .popup
+                .as_ref()
+                .map(crate::weather::popup::Popup::selection),
+            Some(selection)
+        );
+        let context = app
+            .weather_popup_context()
+            .ok_or_else(|| anyhow::anyhow!("updated context"))?;
+        let data = app.weather_popup_data(context);
+        assert_eq!(data.degrees, if unit == Fahrenheit { "69°" } else { "20°" });
+        assert!(data.title.contains(unit.symbol()));
+        assert!(app.weather.pending.is_none());
+        assert!(
+            app.weather
+                .router
+                .lock()
+                .map_err(|_| anyhow::anyhow!("router"))?
+                .is_none()
+        );
+        assert_eq!(
+            app.weather
+                .service
+                .cached(Instant::now())
+                .ok_or_else(|| anyhow::anyhow!("cache"))?
+                .forecast
+                .current
+                .temperature_c,
+            20.3
+        );
+    }
+    // Opening the popup adds only its existing hour deadline; changing units
+    // must preserve the forecast's normal refresh window.
+    assert_eq!(
+        app.weather.due,
+        due.min(app.weather.popup_hour.map(|(_, deadline)| deadline))
+    );
+    app.weather.popup = None;
+    Ok(())
+}
+
+#[test]
 #[ignore = "Offscreen pointer replay only; no live Dock, focus, mouse, location or HTTP changes"]
 fn native_weather_without_location_routes_to_settings_without_opening_an_empty_forecast()
 -> Result<()> {
