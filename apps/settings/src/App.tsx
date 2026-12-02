@@ -26,6 +26,7 @@ import {
   installUpdate,
   loadConfig,
   loadWallpaperPreview,
+  logError,
   takeSettingsTarget,
   openReleaseNotes,
   openRepository,
@@ -131,7 +132,7 @@ export function App() {
     const readWindowsPreferences = () => {
       loadWindowsPreferences()
         .then((values) => { if (alive) setWindowsPreferences(values); })
-        .catch(() => { });
+        .catch(logError("Windows preferences"));
     };
     const refreshOnFocus = async () => {
       const read = ++focusRead;
@@ -151,7 +152,7 @@ export function App() {
         if (alive && read === wallpaperRevision.current) setWallpaper(image);
       });
     };
-    const onFocus = () => { refreshWallpaper(); readTarget(); void refreshOnFocus().catch(() => { }); };
+    const onFocus = () => { refreshWallpaper(); readTarget(); void refreshOnFocus().catch(logError("refresh on focus")); };
     readWindowsPreferences();
     refreshWallpaper();
     window.addEventListener("focus", onFocus);
@@ -172,7 +173,7 @@ export function App() {
       .catch((error) => alive && setFailed(String(error)));
     getVersion()
       .then((current) => alive && setVersion(current))
-      .catch(() => { });
+      .catch(logError("version"));
     const progress = listen<ProgressEvent>("update-progress", ({ payload }) => {
       const share = payload.total ? Math.min(payload.downloaded / payload.total, 1) : null;
       setUpdateState((state) => (state.kind === "installing" ? { ...state, progress: share } : state));
@@ -183,7 +184,7 @@ export function App() {
           setSection("dock");
           setWeatherTarget((current) => current + 1);
         }
-      }).catch(() => { });
+      }).catch(logError("settings target"));
     };
     // Subscribe before consuming the initial target; the native one-shot state
     // retains requests made before this webview finished loading.
@@ -271,7 +272,7 @@ export function App() {
   }, []);
 
   const showNotes = useCallback((info: UpdateInfo) => {
-    if (info.notes) openReleaseNotes(info.notes).catch(() => { });
+    if (info.notes) openReleaseNotes(info.notes).catch(logError("release notes"));
   }, []);
 
   const showProject = useCallback(() => {
@@ -297,7 +298,7 @@ export function App() {
 
   const appearance = config?.appearance ?? "auto";
   useEffect(() => {
-    getCurrentWindow().setTheme(windowTheme(appearance)).catch(() => { });
+    getCurrentWindow().setTheme(windowTheme(appearance)).catch(logError("window theme"));
   }, [appearance]);
 
   if (!config) return <div className="window" />;

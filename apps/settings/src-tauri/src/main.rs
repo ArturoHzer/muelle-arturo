@@ -35,6 +35,24 @@ fn get_config() -> Config {
 }
 
 /// The defaults live in `muelle-config`; the window asks for them to reset.
+/// Writes a front-end failure to `muelle.log`, so problems the window
+/// recovers from quietly still leave a trace for bug reports. Input is
+/// trimmed and kept to one line: the log must not grow from a runaway caller.
+#[tauri::command]
+fn log_frontend_error(context: String, message: String) {
+    let one_line = |text: &str, limit: usize| -> String {
+        text.chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .take(limit)
+            .collect()
+    };
+    muelle_shell::log::line(&format!(
+        "settings: {}: {}",
+        one_line(&context, 80),
+        one_line(&message, 400)
+    ));
+}
+
 #[tauri::command]
 fn default_config() -> Config {
     Config::default()
@@ -401,6 +419,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
+            log_frontend_error,
             navigation::settings_target,
             default_config,
             set_config,

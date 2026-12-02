@@ -3,9 +3,9 @@
 use std::{
     env, fs,
     io::{Read, Seek, SeekFrom},
-    os::windows::process::CommandExt,
+    os::windows::{io::AsRawHandle, process::CommandExt},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -20,15 +20,23 @@ use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use windows::Win32::{
-    Foundation::{CloseHandle, HWND, LPARAM, WPARAM},
-    System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-        TH32CS_SNAPPROCESS,
+    Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WAIT_TIMEOUT, WPARAM},
+    System::{
+        Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+            TH32CS_SNAPPROCESS,
+        },
+        Threading::WaitForSingleObject,
     },
     UI::WindowsAndMessaging::PostMessageW,
 };
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// Upper bound for one `--usage-worker` run. Providers are queried one after
+/// another with a 6 s timeout per request, so a healthy run finishes well
+/// inside this. A worker that outlives it is killed, so a hung child can never
+/// keep `running` set and stop every later refresh.
+const WORKER_DEADLINE_MS: u32 = 60_000;
 
 mod auth;
 mod desktop;
@@ -555,17 +563,42 @@ fn fetch_in_child() -> Snapshot {
     let Ok(executable) = env::current_exe() else {
         return unavailable_snapshot();
     };
-    let Ok(output) = Command::new(executable)
+    let Ok(mut child) = Command::new(executable)
         .arg("--usage-worker")
         .creation_flags(0x0800_0000)
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
     else {
         return unavailable_snapshot();
     };
-    if !output.status.success() {
+    // Drain stdout on its own thread so a large snapshot can't fill the pipe
+    // and block the worker while this thread waits for it to exit.
+    let reader = child.stdout.take().map(|mut stdout| {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = stdout.read_to_end(&mut bytes);
+            bytes
+        })
+    });
+    // SAFETY: `child` owns this process handle throughout the bounded wait.
+    let timed_out = unsafe {
+        WaitForSingleObject(HANDLE(child.as_raw_handle()), WORKER_DEADLINE_MS) == WAIT_TIMEOUT
+    };
+    if timed_out {
+        muelle_shell::log::line("usage worker did not finish in time; it was stopped");
+        // Killing closes the pipe, which also ends the reader thread.
+        let _ = child.kill();
+    }
+    let status = child.wait();
+    let stdout = reader
+        .and_then(|reader| reader.join().ok())
+        .unwrap_or_default();
+    if timed_out || !status.is_ok_and(|status| status.success()) {
         return unavailable_snapshot();
     }
-    serde_json::from_slice(&output.stdout).unwrap_or_else(|_| unavailable_snapshot())
+    serde_json::from_slice(&stdout).unwrap_or_else(|_| unavailable_snapshot())
 }
 
 impl Drop for Monitor {
