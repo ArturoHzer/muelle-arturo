@@ -13,6 +13,9 @@ use super::{
     workout::{self, Workout},
 };
 use anyhow::Result;
+#[path = "companion/playback.rs"]
+mod playback;
+use playback::{Playback, Walk};
 use std::{
     collections::VecDeque,
     sync::atomic::{AtomicIsize, Ordering},
@@ -32,11 +35,11 @@ use windows::{
             Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, IDC_HAND, LoadCursorW,
-                MA_NOACTIVATE, RegisterClassW, SW_SHOWNOACTIVATE, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-                SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetCursor, SetWindowPos,
-                ShowWindow, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_SETCURSOR, WNDCLASSW,
-                WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-                WS_POPUP,
+                MA_NOACTIVATE, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_HIDEWINDOW,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetCursor,
+                SetWindowPos, ShowWindow, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
+                WM_SETCURSOR, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
+                WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
             },
         },
     },
@@ -244,6 +247,7 @@ pub struct Companion {
     hwnd: HWND,
     _target: DesktopWindowTarget,
     path: ContainerVisual,
+    playback: Playback,
     neutral: SpriteVisual,
     step: SpriteVisual,
     blink: SpriteVisual,
@@ -300,10 +304,16 @@ impl Companion {
             "no hay espacio para la mascota en ese borde"
         );
         let on_bar = matches!(place, Place::Bar { .. });
+        // Reserve the largest workout footprint even before its art is cached.
+        let insets = workout::Rig::new(character, crab, f32::MAX).insets();
         let (home, away) = if on_bar {
             // Leave room for the plates at both ends of the free stretch.
             let room = (turn.width - crab.0).max(0.0);
-            let (left, right) = workout::Rig::new(character, crab, turn.width).insets();
+            let (left, right) = insets;
+            anyhow::ensure!(
+                room >= left + right,
+                "no hay espacio para las pesas en ese borde"
+            );
             (left, (room - right).max(left))
         } else {
             let (left, home) = stops(turn.width, crab.0, scale);
@@ -358,10 +368,12 @@ impl Companion {
             let happy = pose(Face::Happy, false, false)?;
             let love = pose(Face::Love, false, false)?;
             target.SetRoot(&root)?;
+            let playback = Playback::new(root, &path, turn.width, crab.0, insets, on_bar)?;
             Ok(Self {
                 hwnd,
                 _target: target,
                 path,
+                playback,
                 neutral,
                 step,
                 blink,
@@ -415,7 +427,14 @@ impl Companion {
         self.character == character
             && self.scale == scale
             && match (self.place, place) {
-                (Place::Bar { .. }, Place::Bar { .. }) => true,
+                (
+                    Place::Bar {
+                        top: a, bottom: b, ..
+                    },
+                    Place::Bar {
+                        top: c, bottom: d, ..
+                    },
+                ) => b - a == d - c,
                 (mine, other) => mine == other,
             }
     }
@@ -434,6 +453,7 @@ impl Companion {
     /// companion with no timer. Restarts from its entrance after saver or
     /// reduced-motion changes; never catches up missed acts.
     pub fn set_motion(&mut self, enabled: bool) -> Result<Option<Duration>> {
+        anyhow::ensure!(!self.is_paused(), "la mascota está pausada");
         self.reset_pose()?;
         self.motion = enabled;
         self.script.clear();
@@ -464,7 +484,8 @@ impl Companion {
         self.motion
     }
 
-    fn reset_pose(&self) -> Result<()> {
+    fn reset_pose(&mut self) -> Result<()> {
+        self.playback.walk = None;
         if let Some(workout) = &self.workout {
             workout.stop()?;
         }
@@ -495,6 +516,7 @@ impl Companion {
 
     /// Runs the next act, only at an act's boundary, never per frame.
     pub fn advance(&mut self, gfx: &Gfx) -> Result<Next> {
+        anyhow::ensure!(!self.is_paused(), "la mascota está pausada");
         if !self.motion {
             // Only a reaction asked for this: back to its usual face.
             self.reset_pose()?;
@@ -554,7 +576,12 @@ impl Companion {
                 }
                 if let Some(workout) = &self.workout {
                     let (left, right) = workout.rig.insets();
-                    self.x = self.x.clamp(left, (room - self.size.0 - right).max(left));
+                    let (minimum, maximum) = if self.on_bar() {
+                        (self.home, self.away)
+                    } else {
+                        (left, (room - self.size.0 - right).max(left))
+                    };
+                    self.x = self.x.clamp(minimum, maximum);
                     self.path
                         .SetOffset(Vector3::new(self.x, self.ground, 0.0))?;
                     self.neutral.SetOpacity(0.0)?;
@@ -597,7 +624,7 @@ impl Companion {
                 SetWindowPos(
                     hit,
                     None,
-                    self.origin.0 + self.x.round() as i32,
+                    self.origin.0 + self.playback.fit_x(self.x).round() as i32,
                     self.origin.1 + self.ground.round() as i32,
                     self.size.0.round() as i32,
                     self.size.1.round() as i32,
@@ -621,7 +648,7 @@ impl Companion {
     /// and two hops. How long it takes, or none when it is busy (walking)
     /// or was just hovered.
     pub fn react(&mut self, gfx: &Gfx, poke: Poke) -> Result<Option<Duration>> {
-        if !self.still {
+        if self.is_paused() || !self.still {
             return Ok(None);
         }
         let now = Instant::now();
@@ -705,6 +732,11 @@ impl Companion {
         )?;
         self.path.StartAnimation(h!("Offset"), &animation)?;
         // Eight steps a second, alternating the standing and stepping poses.
+        self.playback.walk = Some(Walk {
+            from: self.x,
+            to,
+            controller: self.path.TryGetAnimationController(h!("Offset"))?,
+        });
         let frames = ((time.as_secs_f32() * 8.0).round() as u32).max(2);
         for (pose, phase) in [(&self.neutral, false), (&self.step, true)] {
             let steps = c.CreateScalarKeyFrameAnimation()?;

@@ -35,6 +35,8 @@ pub(super) struct State {
     next_trip: Option<Instant>,
     /// The wake-up armed for that visit while nothing shows (the dock hidden).
     wake: Option<Instant>,
+    /// A retained Alt+Tab view: deadlines shift by the time spent hidden.
+    paused_at: Option<Instant>,
 }
 
 /// Between two visits to the menu bar.
@@ -42,8 +44,14 @@ const TRIP_EVERY: Duration = Duration::from_secs(90);
 
 impl App {
     pub(super) fn suspend_companion(&mut self) {
-        if self.companion.view.take().is_some() || self.companion.due.take().is_some() {
-            self.companion.due = None;
+        let active = self.companion.view.take().is_some()
+            || self.companion.due.is_some()
+            || self.companion.wake.is_some()
+            || self.companion.paused_at.is_some();
+        self.companion.paused_at = None;
+        self.companion.wake = None;
+        self.companion.due = None;
+        if active {
             // SAFETY: This timer belongs to our UI window/thread.
             unsafe {
                 let _ = KillTimer(Some(self.input), COMPANION_TIMER);
@@ -70,8 +78,15 @@ impl App {
             && !self.fullscreen
             && self.mascot.is_none()
             && !self.menu_open
-            && self.weather.popup.is_none()
-            && !self.switching;
+            && self.weather.popup.is_none();
+        if self.switching {
+            if wanted {
+                self.pause_companion();
+            } else {
+                self.suspend_companion();
+            }
+            return;
+        }
         // On the dock it needs the dock at rest and left alone.
         let dock_ready = self.moving_since.is_none()
             && self.slide.target == 0.0
@@ -89,6 +104,10 @@ impl App {
                 .map(|(rect, scale)| (rect, scale, bar.window()))
         });
         if self.companion.on_bar && walkway.is_none() {
+            if wanted && self.companion.paused_at.is_some() {
+                // Keep the retained clocks stopped until there is safe space.
+                return;
+            }
             // The bar hid (automatic or intelligent hiding, full screen) or
             // filled up: back to the dock at once, with a hop.
             self.companion.on_bar = false;
@@ -140,13 +159,13 @@ impl App {
             return;
         };
         self.companion.wake = None;
-        if self
-            .companion
-            .view
-            .as_ref()
-            .is_some_and(|view| view.matches(character, place, scale))
-        {
-            return;
+        match self.reuse_companion(place, scale) {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err(error) => {
+                self.companion_failed(&error);
+                return;
+            }
         }
         self.suspend_companion();
         if self
@@ -179,6 +198,61 @@ impl App {
                 self.companion_failed(&error);
             }
         }
+    }
+
+    fn pause_companion(&mut self) {
+        if self.companion.paused_at.is_some()
+            || (self.companion.view.is_none()
+                && self.companion.wake.is_none()
+                && self.companion.due.is_none())
+        {
+            return;
+        }
+        let at = Instant::now();
+        if let Some(view) = self.companion.view.as_mut() {
+            if let Err(error) = view.pause() {
+                self.companion_failed(&error);
+                return;
+            }
+            self.companion.paused_at = Some(at);
+        } else {
+            self.companion.due = None;
+        }
+        self.companion.wake = None;
+        // No timer or catch-up work while the switcher covers this companion.
+        unsafe {
+            let _ = KillTimer(Some(self.input), COMPANION_TIMER);
+        }
+    }
+
+    fn reuse_companion(&mut self, place: Place, scale: f32) -> anyhow::Result<bool> {
+        let Some(view) = self
+            .companion
+            .view
+            .as_mut()
+            .filter(|view| view.matches(self.config.mascot_character, place, scale))
+        else {
+            return Ok(false);
+        };
+        if view.on_bar() && !view.reflow_bar(place)? {
+            self.pause_companion();
+            return Ok(true);
+        }
+        if let Some(at) = self.companion.paused_at {
+            let now = Instant::now();
+            let wait = self
+                .companion
+                .due
+                .map(|due| due.saturating_duration_since(at));
+            view.resume()?;
+            self.companion.paused_at = None;
+            self.companion.next_trip = self
+                .companion
+                .next_trip
+                .map(|due| now + due.saturating_duration_since(at));
+            self.arm_companion(wait);
+        }
+        Ok(true)
     }
 
     /// Nothing shows (the dock is hidden): one timer, at the next visit to
@@ -245,6 +319,9 @@ impl App {
         // Whatever this tick was for, the timer is gone now.
         self.companion.wake = None;
         self.sync_companion();
+        if self.companion.paused_at.is_some() || self.switching {
+            return Ok(());
+        }
         let Some(due) = self.companion.due else {
             return Ok(());
         };
@@ -272,6 +349,9 @@ impl App {
     }
 
     fn poke_companion(&mut self, poke: Poke) {
+        if self.companion.paused_at.is_some() || self.switching {
+            return;
+        }
         let Some(view) = &mut self.companion.view else {
             return;
         };
@@ -309,6 +389,17 @@ impl App {
     /// Called by the existing power/settings notification path, never per
     /// animation frame. Saver and reduced-motion changes cancel the patrol.
     pub(super) fn refresh_companion_motion(&mut self) {
+        if self.companion.paused_at.is_some()
+            && self
+                .companion
+                .view
+                .as_ref()
+                .is_some_and(|view| view.motion() != companion_motion())
+        {
+            self.suspend_companion();
+            self.sync_companion();
+            return;
+        }
         if let Some(view) = &mut self.companion.view {
             let enabled = companion_motion();
             if view.motion() != enabled {
@@ -339,3 +430,6 @@ impl App {
 fn companion_motion() -> bool {
     muelle_shell::system::animations_enabled() && !muelle_shell::system::energy_saver_on()
 }
+
+#[cfg(test)]
+mod tests;

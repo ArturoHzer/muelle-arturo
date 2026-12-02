@@ -285,6 +285,7 @@ impl App {
             return Ok(());
         }
         self.switching = true;
+        self.sync_companion();
         self.close_preview();
         self.close_group_view();
         self.flights.clear();
@@ -328,6 +329,7 @@ impl App {
         // No followed selection means stop_following can skip rendering.
         // Resume the weather deadline on the transition itself.
         self.sync_weather();
+        self.sync_companion();
         Ok(())
     }
 
