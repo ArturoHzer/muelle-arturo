@@ -30,39 +30,6 @@ fn place(scale: f32) -> Place {
     }
 }
 
-fn screen_x(view: &Companion) -> Result<f32> {
-    Ok(view.origin.0 as f32 + view.playback.fit_x(view.motion_x()?))
-}
-
-#[test]
-#[ignore = "Owned offscreen compositor clock; no focus, pointer or system preference changes"]
-fn native_compositor_progress_is_readable_without_restarting_the_walk() -> Result<()> {
-    use windows::Win32::UI::WindowsAndMessaging::{PeekMessageW, DispatchMessageW, MSG, PM_REMOVE};
-    let _queue = queue()?;
-    let gfx = Gfx::new()?;
-    let mut view = Companion::new(&gfx, Character::Santa, place(1.0), 1.0, Entrance::Quiet, None)?;
-    view.set_motion(true)?;
-    view.script = VecDeque::from([Act::Walk(Spot::Away)]);
-    view.advance(&gfx)?;
-    let clock = view.path.TryGetAnimationController(h!("Offset"))?;
-    let deadline = Instant::now() + Duration::from_secs(1);
-    let mut message = MSG::default();
-    while Instant::now() < deadline && clock.Progress()? <= 0.0 {
-        unsafe { while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&message); } }
-        std::thread::sleep(Duration::from_millis(16));
-    }
-    let before = clock.Progress()?;
-    assert!(before > 0.0 && before < 1.0, "live controller progress: {before}");
-    view.pause()?;
-    let stopped = clock.Progress()?;
-    std::thread::sleep(Duration::from_millis(40));
-    assert!((clock.Progress()? - stopped).abs() < 0.001);
-    view.resume()?;
-    assert_eq!(view.path.TryGetAnimationController(h!("Offset"))?, clock);
-    assert!(clock.Progress()? >= stopped);
-    Ok(())
-}
-
 const CHARACTERS: [Character; 7] = [
     Character::Crab,
     Character::Cat,
@@ -78,7 +45,6 @@ const CHARACTERS: [Character; 7] = [
 fn native_alt_tab_retains_clocks_poses_workouts_and_windows_for_every_mascot() -> Result<()> {
     let _queue = queue()?;
     let gfx = Gfx::new()?;
-    let foreground = unsafe { GetForegroundWindow() };
     for character in CHARACTERS {
         for scale in [1.0, 1.5, 2.0] {
             let mut view =
@@ -99,6 +65,7 @@ fn native_alt_tab_retains_clocks_poses_workouts_and_windows_for_every_mascot() -
                 let still = view.still;
                 let workout = view.workout.as_ref().map(|view| view.root.clone());
                 view.pause()?;
+                assert_ne!(unsafe { GetForegroundWindow() }, view.hwnd);
                 let clocks = view
                     .playback
                     .paused
@@ -116,6 +83,9 @@ fn native_alt_tab_retains_clocks_poses_workouts_and_windows_for_every_mascot() -
                 assert_eq!(view.script, script);
                 assert!(view.reflow_bar(place(scale))?);
                 view.resume()?;
+                let foreground = unsafe { GetForegroundWindow() };
+                assert_ne!(foreground, view.hwnd);
+                assert_ne!(Some(foreground), view.hit);
                 assert!(!view.is_paused());
                 assert!(unsafe { IsWindowVisible(view.hwnd) }.as_bool());
                 for clock in clocks {
@@ -136,7 +106,6 @@ fn native_alt_tab_retains_clocks_poses_workouts_and_windows_for_every_mascot() -
             }
         }
     }
-    assert_eq!(unsafe { GetForegroundWindow() }, foreground);
     Ok(())
 }
 
@@ -155,7 +124,18 @@ fn native_resumed_bar_motion_preserves_position_and_clamps_only_when_needed() ->
         let clock = view.path.TryGetAnimationController(h!("Offset"))?;
         view.pause()?;
         clock.SetProgress(0.5)?;
-        let x = screen_x(&view)?;
+        // Sample the WHOLE trajectory, not a guessed live progress. A reflow
+        // must preserve each possible compositor position unless it no longer fits.
+        let samples: Vec<_> = (0..=100)
+            .map(|i| view.home + (view.away - view.home) * i as f32 / 100.0)
+            .collect();
+        let screen_positions = |view: &Companion| -> Vec<f32> {
+            samples
+                .iter()
+                .map(|x| view.origin.0 as f32 + view.playback.fit_x(*x))
+                .collect()
+        };
+        let mut previous = screen_positions(&view);
         let moved = Place::Bar {
             left: -31960,
             right: -31500,
@@ -163,7 +143,24 @@ fn native_resumed_bar_motion_preserves_position_and_clamps_only_when_needed() ->
             bottom: -31958,
         };
         assert!(view.reflow_bar(moved)?);
-        assert!((screen_x(&view)? - x).abs() < 0.01);
+        let check_clamp = |view: &Companion, previous: &[f32]| -> Result<Vec<f32>> {
+            let fit = view
+                .playback
+                .fit
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("bar fit"))?;
+            let Place::Bar { left, right, .. } = view.place else {
+                unreachable!()
+            };
+            let minimum = left as f32 + fit.insets.0;
+            let maximum = right as f32 - view.size.0 - fit.insets.1;
+            let current = screen_positions(view);
+            for (old, new) in previous.iter().zip(&current) {
+                assert!((old.clamp(minimum, maximum) - new).abs() < 0.01);
+            }
+            Ok(current)
+        };
+        previous = check_clamp(&view, &previous)?;
         let fit = view
             .playback
             .fit
@@ -177,18 +174,10 @@ fn native_resumed_bar_motion_preserves_position_and_clamps_only_when_needed() ->
             bottom: -31958,
         };
         assert!(view.reflow_bar(narrow)?);
-        let clamped = screen_x(&view)?;
-        let fit = view
-            .playback
-            .fit
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("bar fit"))?;
-        assert!((clamped - (-31990.0 + width as f32 - view.size.0 - fit.insets.1)).abs() < 0.01);
+        previous = check_clamp(&view, &previous)?;
         assert!(view.reflow_bar(original)?);
-        assert!(
-            (screen_x(&view)? - clamped).abs() < 0.01,
-            "growing the gap must not teleport back"
-        );
+        let expanded = check_clamp(&view, &previous)?;
+        assert_eq!(expanded, previous, "growing the gap must not teleport back");
         assert!(!view.reflow_bar(Place::Bar {
             left: -32000,
             right: -31999,
@@ -200,6 +189,13 @@ fn native_resumed_bar_motion_preserves_position_and_clamps_only_when_needed() ->
         assert_eq!(clock.Progress()?, 0.5);
         view.resume()?;
         assert_eq!(view.script, VecDeque::from([Act::Workout]));
+        let endpoint = view.playback.fit_x(view.x);
+        view.advance(&gfx)?;
+        assert!(
+            (view.x - endpoint).abs() < 0.01,
+            "act boundary must preserve its fitted endpoint"
+        );
+        assert_eq!(view.playback.fit.as_ref().map(|fit| fit.shift), Some(0.0));
     }
     Ok(())
 }

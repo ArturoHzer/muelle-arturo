@@ -324,13 +324,12 @@ impl App {
         unsafe {
             let _ = KillTimer(Some(self.input), SWITCHER_TIMER);
         }
-        self.stop_following()?;
-        self.hide_if_unused()?;
+        let result = self.stop_following().and_then(|()| self.hide_if_unused());
         // No followed selection means stop_following can skip rendering.
-        // Resume the weather deadline on the transition itself.
+        // Resume retained clocks even if another surface failed to update.
         self.sync_weather();
         self.sync_companion();
-        Ok(())
+        result
     }
 
     /// Starts following the switcher's selection, when it can be known:

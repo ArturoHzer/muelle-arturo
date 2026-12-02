@@ -8,6 +8,20 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ## [Unreleased]
 
+### English
+
+- Alt+Tab hides and pauses the persistent mascot, then resumes the same pose,
+  animations and remaining action time. Menu-bar layout changes preserve its
+  position wherever it fits; otherwise its path is constrained to the free
+  space. With no room it waits hidden, without polling or a running action timer.
+
+### Español
+
+- Alt+Tab oculta y pausa la mascota permanente; después retoma la misma pose,
+  animaciones y tiempo restante. Los cambios de espacio de la barra conservan
+  su posición siempre que quepa y limitan el recorrido cuando sea necesario.
+  Sin espacio espera oculta, sin sondeos ni temporizador de acciones activo.
+
 ## [0.1.29]
 
 ### English

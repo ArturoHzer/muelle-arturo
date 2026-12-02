@@ -15,7 +15,7 @@ use super::{
 use anyhow::Result;
 #[path = "companion/playback.rs"]
 mod playback;
-use playback::{Playback, Walk};
+use playback::Playback;
 use std::{
     collections::VecDeque,
     sync::atomic::{AtomicIsize, Ordering},
@@ -485,11 +485,11 @@ impl Companion {
     }
 
     fn reset_pose(&mut self) -> Result<()> {
-        self.playback.walk = None;
         if let Some(workout) = &self.workout {
             workout.stop()?;
         }
         self.path.StopAnimation(h!("Offset"))?;
+        self.settle_bar()?;
         self.path.StopAnimation(h!("Opacity"))?;
         // A stopped fade keeps the opacity it had reached: back to whole.
         self.path.SetOpacity(1.0)?;
@@ -732,11 +732,6 @@ impl Companion {
         )?;
         self.path.StartAnimation(h!("Offset"), &animation)?;
         // Eight steps a second, alternating the standing and stepping poses.
-        self.playback.walk = Some(Walk {
-            from: self.x,
-            to,
-            controller: self.path.TryGetAnimationController(h!("Offset"))?,
-        });
         let frames = ((time.as_secs_f32() * 8.0).round() as u32).max(2);
         for (pose, phase) in [(&self.neutral, false), (&self.step, true)] {
             let steps = c.CreateScalarKeyFrameAnimation()?;

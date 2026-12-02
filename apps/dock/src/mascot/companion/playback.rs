@@ -5,12 +5,6 @@ use windows::{
     Win32::Foundation::{E_NOINTERFACE, E_POINTER},
 };
 
-pub(super) struct Walk {
-    pub from: f32,
-    pub to: f32,
-    pub controller: AnimationController,
-}
-
 struct Fit {
     shift: f32,
     left: f32,
@@ -20,7 +14,6 @@ struct Fit {
 
 pub(super) struct Playback {
     root: ContainerVisual,
-    pub walk: Option<Walk>,
     paused: Option<Vec<AnimationController>>,
     fit: Option<Fit>,
 }
@@ -54,7 +47,6 @@ impl Playback {
         }
         Ok(Self {
             root,
-            walk: None,
             paused: None,
             fit,
         })
@@ -141,13 +133,6 @@ impl Companion {
         Ok(())
     }
 
-    fn motion_x(&self) -> Result<f32> {
-        self.playback.walk.as_ref().map_or(Ok(self.x), |walk| {
-            let t = walk.controller.Progress()?.clamp(0.0, 1.0);
-            Ok(walk.from + (walk.to - walk.from) * t)
-        })
-    }
-
     /// Rebase the same keyframes: preserve screen position unless the new gap
     /// excludes it. A larger gap must not undo an earlier necessary adjustment.
     /// With insufficient room, leave this view paused until a later layout fits.
@@ -173,14 +158,18 @@ impl Companion {
         if maximum < minimum {
             return Ok(false);
         }
-        let x = self.motion_x()?;
-        let screen_x = self.origin.0 as f32 + self.playback.fit_x(x);
-        let desired = screen_x.clamp(left as f32 + minimum, left as f32 + maximum);
-        let shift = desired - left as f32 - x;
+        // Compose the old clamp with the new one, in the new window's frame.
+        // This preserves EVERY point of the live trajectory without relying
+        // on synchronous live readback from AnimationController.Progress.
+        // Expanding the gap cannot undo a previous necessary clamp mid-act.
+        let delta = (self.origin.0 - left) as f32;
+        let shift = fit.shift + delta;
+        let fit_left = (fit.left + delta).clamp(minimum, maximum);
+        let fit_right = (fit.right + delta).clamp(minimum, maximum);
         let bounds = self.playback.root.Properties()?;
         bounds.InsertScalar(h!("Shift"), shift)?;
-        bounds.InsertScalar(h!("Left"), minimum)?;
-        bounds.InsertScalar(h!("Right"), maximum)?;
+        bounds.InsertScalar(h!("Left"), fit_left)?;
+        bounds.InsertScalar(h!("Right"), fit_right)?;
         // The compositor clamps the whole original trajectory; not a frame loop.
         unsafe {
             SetWindowPos(
@@ -195,18 +184,44 @@ impl Companion {
         }
         if let Some(fit) = self.playback.fit.as_mut() {
             fit.shift = shift;
-            fit.left = minimum;
-            fit.right = maximum;
+            fit.left = fit_left;
+            fit.right = fit_right;
         }
         self.origin = (left, top);
-        self.home = minimum - shift;
-        self.away = maximum - shift;
-        self.x = self.x.clamp(self.home, self.away);
         self.place = place;
         if !self.is_paused() {
             self.place_hit(self.still);
         }
         Ok(true)
+    }
+
+    /// At an act boundary its endpoint is known. Rebase that endpoint, then
+    /// let the NEXT act use the full current gap without snapping this pose.
+    pub(super) fn settle_bar(&mut self) -> Result<()> {
+        let Place::Bar { left, right, .. } = self.place else {
+            return Ok(());
+        };
+        let Some(fit) = self.playback.fit.as_ref() else {
+            return Ok(());
+        };
+        let minimum = fit.insets.0;
+        let maximum = (right - left) as f32 - self.size.0 - fit.insets.1;
+        self.x = self.playback.fit_x(self.x);
+        self.home = minimum;
+        self.away = maximum;
+        if fit.shift == 0.0 && fit.left == minimum && fit.right == maximum {
+            return Ok(());
+        }
+        let bounds = self.playback.root.Properties()?;
+        bounds.InsertScalar(h!("Shift"), 0.0)?;
+        bounds.InsertScalar(h!("Left"), minimum)?;
+        bounds.InsertScalar(h!("Right"), maximum)?;
+        if let Some(fit) = self.playback.fit.as_mut() {
+            fit.shift = 0.0;
+            fit.left = minimum;
+            fit.right = maximum;
+        }
+        Ok(())
     }
 }
 
