@@ -243,14 +243,36 @@ impl Drop for Client {
     }
 }
 
-/// Native icon bounds must fall inside exactly one current tray button.
+/// Native icon bounds must match exactly one current tray button, tolerating
+/// small rounding/layout shifts (e.g., Windows 11 26H2 Build 26300 reports
+/// `Shell_NotifyIconGetRect` shifted 1 px left of UIA's `NotifyItemIcon`).
 pub(super) fn contains(button: RECT, icon: RECT) -> bool {
-    icon.right > icon.left
-        && icon.bottom > icon.top
-        && button.left <= icon.left
-        && button.top <= icon.top
-        && button.right >= icon.right
-        && button.bottom >= icon.bottom
+    const SLOP: i64 = 4;
+    if icon.right <= icon.left
+        || icon.bottom <= icon.top
+        || button.right <= button.left
+        || button.bottom <= button.top
+    {
+        return false;
+    }
+    let bl = i64::from(button.left);
+    let bt = i64::from(button.top);
+    let br = i64::from(button.right);
+    let bb = i64::from(button.bottom);
+    let il = i64::from(icon.left);
+    let it = i64::from(icon.top);
+    let ir = i64::from(icon.right);
+    let ib = i64::from(icon.bottom);
+    let cx = il + (ir - il) / 2;
+    let cy = it + (ib - it) / 2;
+    bl <= cx
+        && cx < br
+        && bt <= cy
+        && cy < bb
+        && il >= bl - SLOP
+        && it >= bt - SLOP
+        && ir <= br + SLOP
+        && ib <= bb + SLOP
 }
 
 #[cfg(test)]
@@ -297,5 +319,50 @@ mod tests {
             bottom: -20,
         };
         assert!(contains(button, icon));
+    }
+    #[test]
+    fn tolerates_one_pixel_offset_without_matching_neighbor() {
+        let first_button = RECT {
+            left: 2089,
+            top: 1598,
+            right: 2137,
+            bottom: 1670,
+        };
+        let second_button = RECT {
+            left: 2137,
+            top: 1598,
+            right: 2185,
+            bottom: 1670,
+        };
+        let first_icon = RECT {
+            left: 2088,
+            top: 1598,
+            right: 2136,
+            bottom: 1670,
+        };
+        let second_icon = RECT {
+            left: 2136,
+            top: 1598,
+            right: 2184,
+            bottom: 1670,
+        };
+        let overflow_icon = RECT {
+            left: 2040,
+            top: 1598,
+            right: 2088,
+            bottom: 1670,
+        };
+        let oversized_icon = RECT {
+            left: 0,
+            top: 1598,
+            right: 2560,
+            bottom: 1670,
+        };
+        assert!(contains(first_button, first_icon));
+        assert!(!contains(second_button, first_icon));
+        assert!(contains(second_button, second_icon));
+        assert!(!contains(first_button, second_icon));
+        assert!(!contains(first_button, overflow_icon));
+        assert!(!contains(first_button, oversized_icon));
     }
 }
