@@ -59,6 +59,9 @@
   OpenCode Go, Z.ai GLM Coding Plan, Gemini CLI, and Antigravity. Z.ai shows
   its 5-hour and weekly limits; Gemini Pro and Flash quotas appear separately
   when available.
+  Claude uses its Code sign-in, with a local Desktop fallback when account and
+  organization can be verified and its saved quota is at most 20 minutes old.
+  A web-only sign-in is not read.
 - Separate Settings app with live changes and a configurable Genie animation.
   Eight languages: English, Spanish, French, Simplified Chinese, Hindi, Arabic,
   Bengali and Portuguese. Pick a language or follow Windows automatically.
@@ -165,7 +168,11 @@ project. Its network features are optional:
   every five minutes while visible, or when you press Refresh. For Gemini CLI
   and Antigravity, Gemini Pro and Flash quotas are shown separately when
   available; Antigravity is queried through its local service. Credentials stay
-  in memory and are never stored by Muelle. For Z.ai Coding Plan, Muelle reads
+  in memory and are never stored by Muelle.
+  Claude Desktop's optional fallback reads only local account metadata and
+  saved quota observations; it never decrypts Desktop credentials or adds HTTP
+  requests. Missing, ambiguous or expired observations are not displayed.
+  For Z.ai Coding Plan, Muelle reads
   the key from OpenCode's local `auth.json` or `ZAI_API_KEY` /
   `ZHIPU_API_KEY`, then sends it to Z.ai's quota service. Turn usage queries
   off in Settings → Menu bar → *Show AI provider usage*.

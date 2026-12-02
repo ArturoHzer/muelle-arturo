@@ -25,7 +25,7 @@ pub(super) const TEXT: Strings = Strings {
     usage_refresh: "تحديث",
     usage_refreshing: "جارٍ التحديث…",
     usage_sign_in: "سجّل الدخول في التطبيق",
-    usage_claude_sign_in: "افتح Claude Code في Windows ثم حدّث",
+    usage_claude_sign_in: "افتح الاستخدام في Claude Desktop\nأو سجّل الدخول إلى Claude Code في Windows.",
     usage_gemini_sign_in: "افتح Gemini CLI في Windows ثم حدّث",
     usage_unavailable: "غير متاح",
     usage_loading: "جارٍ التحميل…",

@@ -32,7 +32,7 @@ pub(super) const TEXT: Strings = Strings {
     usage_refresh: "Actualizar",
     usage_refreshing: "Actualizando…",
     usage_sign_in: "Inicia sesión en el cliente",
-    usage_claude_sign_in: "Abre Claude Code en Windows y actualiza",
+    usage_claude_sign_in: "Abre Uso en Claude Desktop\nO inicia sesión en Claude Code en Windows.",
     usage_gemini_sign_in: "Abre Gemini CLI en Windows y actualiza",
     usage_unavailable: "No disponible",
     usage_loading: "Cargando…",

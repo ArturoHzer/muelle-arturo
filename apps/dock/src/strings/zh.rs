@@ -25,7 +25,7 @@ pub(super) const TEXT: Strings = Strings {
     usage_refresh: "刷新",
     usage_refreshing: "正在刷新…",
     usage_sign_in: "在客户端中登录",
-    usage_claude_sign_in: "在 Windows 中打开 Claude Code，然后刷新",
+    usage_claude_sign_in: "在 Claude Desktop 中打开用量\n或在 Windows 登录 Claude Code。",
     usage_gemini_sign_in: "在 Windows 中打开 Gemini CLI，然后刷新",
     usage_unavailable: "不可用",
     usage_loading: "正在加载…",

@@ -121,6 +121,66 @@ fn client() -> anyhow::Result<Client> {
 }
 
 #[test]
+fn claude_desktop_without_cli_credentials_does_not_contact_quota_service() -> anyhow::Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let endpoint = format!("http://{}", listener.local_addr()?);
+    let auth = Credentials::new(&serde_json::json!({}))?;
+    let client = client()?;
+    // An installed/running Desktop is not a Claude Code quota session.
+    for present in [true, false] {
+        if !present {
+            fs::remove_file(&auth.0)?;
+        }
+        let fetched = fetch_claude_at(&client, &auth.0, &endpoint);
+        assert!(fetched.state == State::SignIn);
+        assert!(fetched.windows.is_empty());
+        let mut previous = ready(vec![Window {
+            label: None,
+            minutes: 300,
+            used_percent: 93,
+            resets_at: None,
+        }]);
+        merge(&mut previous, fetched);
+        assert!(
+            previous.windows.is_empty(),
+            "signed-out accounts must not retain old quotas"
+        );
+    }
+    assert!(
+        matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
+    );
+    Ok(())
+}
+
+#[test]
+fn claude_authenticated_quota_fetch_preserves_zero_and_does_not_rewrite_session()
+-> anyhow::Result<()> {
+    let auth = Credentials::new(&serde_json::json!({"claudeAiOauth": {"accessToken": "fixture"}}))?;
+    let before = fs::read(&auth.0)?;
+    let server = Server::new(vec![(
+        200,
+        serde_json::json!({
+            "five_hour": {"utilization": 0.0, "resets_at": "2026-12-02T03:00:00Z"},
+            "seven_day": {"utilization": 93.0, "resets_at": "2026-12-08T03:00:00Z"}
+        }),
+    )])?;
+    let fetched = fetch_claude_at(&client()?, &auth.0, &server.endpoint);
+    assert!(fetched.state == State::Ready);
+    assert_eq!(fetched.compact_text(), "0%");
+    assert_eq!(fetched.windows[1].used_percent, 93);
+    assert!(
+        fetched
+            .windows
+            .iter()
+            .all(|window| window.resets_at.is_some())
+    );
+    assert_eq!(server.requests()?.len(), 1);
+    assert_eq!(fs::read(&auth.0)?, before);
+    Ok(())
+}
+
+#[test]
 fn claude_forbidden_quota_is_not_a_logged_out_session() -> anyhow::Result<()> {
     let auth = Credentials::new(&serde_json::json!({"claudeAiOauth": {"accessToken": "fixture"}}))?;
     let server = Server::new(vec![(

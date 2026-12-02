@@ -25,7 +25,7 @@ pub(super) const TEXT: Strings = Strings {
     usage_refresh: "रीफ़्रेश करें",
     usage_refreshing: "रीफ़्रेश हो रहा है…",
     usage_sign_in: "क्लाइंट में लॉगिन करें",
-    usage_claude_sign_in: "Windows में Claude Code खोलें, फिर रीफ़्रेश करें",
+    usage_claude_sign_in: "Claude Desktop में उपयोग खोलें\nया Windows पर Claude Code में लॉगिन करें।",
     usage_gemini_sign_in: "Windows में Gemini CLI खोलें, फिर रीफ़्रेश करें",
     usage_unavailable: "उपलब्ध नहीं",
     usage_loading: "लोड हो रहा है…",

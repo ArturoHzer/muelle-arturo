@@ -662,7 +662,7 @@ mod dock_preferences_tests {
     }
 
     #[test]
-    fn auto_hide_presets_keep_the_original_speed_as_default() {
+    fn auto_hide_presets_are_ordered_and_new_docks_start_fast() {
         use muelle_config::DockAutoHideSpeed;
         let progress = |speed: DockAutoHideSpeed| {
             let mut spring = Spring::at(1.0, speed.omega());
@@ -674,6 +674,8 @@ mod dock_preferences_tests {
         };
         assert!(progress(DockAutoHideSpeed::Smooth) > progress(DockAutoHideSpeed::Normal));
         assert!(progress(DockAutoHideSpeed::Normal) > progress(DockAutoHideSpeed::Fast));
-        assert_eq!(DockAutoHideSpeed::default().omega(), 24.0);
+        // Normal keeps the original slide; new installs start with Fast.
+        assert_eq!(DockAutoHideSpeed::Normal.omega(), 24.0);
+        assert_eq!(DockAutoHideSpeed::default(), DockAutoHideSpeed::Fast);
     }
 }

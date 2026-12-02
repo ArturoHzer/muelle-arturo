@@ -55,6 +55,9 @@ en desarrollo activo.
   OpenCode Go, Z.ai GLM Coding Plan, Gemini CLI y Antigravity. Z.ai muestra
   sus límites de 5 horas y de la semana; las cuotas de Gemini Pro y Flash
   aparecen por separado cuando están disponibles.
+  Claude usa la sesión de Code, con respaldo local de Desktop si se verifican
+  la cuenta y la organización y la muestra no supera los 20 minutos.
+  No se lee la sesión del navegador ni se descifran credenciales de Desktop.
 - App de Ajustes con cambios en vivo y efecto genio configurable. Ocho idiomas:
   español, inglés, francés, chino simplificado, hindi, árabe, bengalí y portugués.
   Elige uno en el desplegable o sigue automáticamente el idioma de Windows.

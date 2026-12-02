@@ -10,6 +10,13 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- AI usage no longer draws an empty quota ring when no quota is available.
+  Claude can fall back to Desktop's local quota history when the account and
+  organization match and the observation is at most 20 minutes old. Both sources
+  appear as Claude with the available session and weekly limits. No Desktop
+  credentials are decrypted, no extra requests are sent, and reset times are
+  never guessed.
+
 - Fixed the Dock sometimes crashing at sign-in and never appearing, leaving
   the Windows taskbar. Worker threads leaving COM's multithreaded apartment
   could make Windows unload dcomp.dll while the Dock's compositor was still
@@ -74,6 +81,12 @@ copia la sección de la versión que se publica a la release de GitHub.
   absent instead of being estimated. Weather source credits and privacy are updated.
 
 ### Español
+
+- Uso de IA ya no dibuja un anillo de cuota vacío cuando no hay datos.
+  Claude puede usar como respaldo el historial local de Desktop si coinciden
+  cuenta y organización y la muestra no supera los 20 minutos. Ambas fuentes
+  aparecen como Claude con sus límites de sesión y semana. No se descifran
+  credenciales de Desktop, no se añaden peticiones ni se inventan horas de reinicio.
 
 - Corregido el Dock que a veces fallaba al iniciar sesión y no llegaba a
   aparecer, dejando la barra de Windows. Los hilos auxiliares que salían del

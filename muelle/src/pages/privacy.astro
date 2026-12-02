@@ -7,7 +7,7 @@ import { site } from "@/data/site";
 <PolicyPage
   title="Privacy policy"
   description="Muelle's optional update, AI usage, weather and wallpaper connections, the data they send, and how to control them."
-  updated="November 28, 2026"
+  updated="December 1, 2026"
 >
   <p>
     Muelle has no user accounts, analytics or telemetry service. Network requests go directly from your computer
@@ -30,12 +30,18 @@ import { site } from "@/data/site";
 
   <h2>2. AI provider usage</h2>
   <p>
-    The menu bar can show available plan limits for Claude Code, Codex,
+    The menu bar can show available plan limits for Claude Code or verified local Claude Desktop data, Codex,
     OpenCode Go, Gemini CLI, Antigravity or Z.ai. It checks usage only while a supported client is
     running. Gemini Pro and Flash quotas are shown as separate model families when the provider
     supplies them.
   </p>
   <ul>
+    <li>
+      If Claude Code cannot supply a quota and Claude Desktop is open, Muelle can read Desktop's
+      saved quota observations and local account identifiers. It accepts only matching account and
+      organization metadata and observations no older than 20 minutes. This fallback sends no requests,
+      decrypts no credentials, reads no conversations and changes none of Claude's files.
+    </li>
     <li>
       It reads the sign-in that each command-line client already stores on your computer: Claude Code,
       Codex, OpenCode, Gemini CLI, Antigravity or Z.ai. Muelle never decrypts other

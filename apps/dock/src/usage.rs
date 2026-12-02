@@ -31,6 +31,8 @@ use windows::Win32::{
 const REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 mod auth;
+mod desktop;
+pub(crate) use desktop::LocalAccount;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -78,6 +80,9 @@ pub struct ProviderUsage {
     pub state: State,
     pub windows: Vec<Window>,
     pub fetched_at: Option<SystemTime>,
+    /// Present only for a verified, passive Desktop observation; never a token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) local_account: Option<LocalAccount>,
 }
 
 impl Default for ProviderUsage {
@@ -86,6 +91,7 @@ impl Default for ProviderUsage {
             state: State::Loading,
             windows: Vec::new(),
             fetched_at: None,
+            local_account: None,
         }
     }
 }
@@ -100,7 +106,24 @@ impl ProviderUsage {
     }
 
     pub fn main_window(&self) -> Option<&Window> {
-        self.windows.first()
+        self.windows
+            .first()
+            .filter(|_| !self.local_expired(SystemTime::now()))
+    }
+
+    fn local_expired(&self, now: SystemTime) -> bool {
+        self.local_account.is_some()
+            && self
+                .fetched_at
+                .and_then(|time| now.duration_since(time).ok())
+                .is_none_or(|age| age > desktop::MAX_AGE)
+    }
+
+    fn expire_local(&mut self, now: SystemTime) {
+        if self.local_expired(now) {
+            self.windows.clear();
+            self.state = State::Unavailable;
+        }
     }
 
     pub fn age_minutes(&self) -> Option<u64> {
@@ -185,6 +208,7 @@ pub fn active_providers() -> ActiveProviders {
 struct ActiveClients {
     providers: ActiveProviders,
     antigravity: bool,
+    claude_desktop: bool,
 }
 
 fn active_clients() -> ActiveClients {
@@ -198,6 +222,8 @@ fn active_clients() -> ActiveClients {
     };
     let mut active = ActiveProviders::default();
     let mut antigravity = false;
+    let mut claude_desktop = false;
+    let mut claude_windows = None;
     // SAFETY: `entry` has the documented size and belongs to this snapshot.
     if unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok() {
         loop {
@@ -209,9 +235,12 @@ fn active_clients() -> ActiveClients {
             let name = String::from_utf16_lossy(&entry.szExeFile[..name_len]);
             match name.to_ascii_lowercase().as_str() {
                 "claude.exe" => {
-                    if !active.has(Provider::Claude) {
-                        active.0[Provider::Claude as usize] =
-                            claude_process_in_use(entry.th32ProcessID);
+                    if !claude_desktop
+                        && let Some(desktop) =
+                            claude_process_in_use(entry.th32ProcessID, &mut claude_windows)
+                    {
+                        active.0[Provider::Claude as usize] = true;
+                        claude_desktop = desktop;
                     }
                 }
                 "codex.exe" => active.0[Provider::Codex as usize] = true,
@@ -240,10 +269,12 @@ fn active_clients() -> ActiveClients {
     ActiveClients {
         providers: active,
         antigravity,
+        claude_desktop,
     }
 }
 
-fn claude_process_in_use(pid: u32) -> bool {
+/// Some(false) is Code, Some(true) is a Desktop application window.
+fn claude_process_in_use(pid: u32, windows: &mut Option<Vec<u32>>) -> Option<bool> {
     use windows::Win32::{
         System::Threading::{
             OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -298,37 +329,36 @@ fn claude_process_in_use(pid: u32) -> bool {
             console
         });
         if console {
-            return true;
+            return Some(false);
         }
     }
     // Desktop is in use only while it owns an application window (minimized
     // windows count). Background updaters/renderers do not qualify.
-    struct Visible {
-        pid: u32,
-        found: bool,
-    }
     unsafe extern "system" fn find(hwnd: HWND, data: LPARAM) -> BOOL {
-        let state = unsafe { &mut *(data.0 as *mut Visible) };
-        let mut owner = 0;
-        unsafe {
-            GetWindowThreadProcessId(hwnd, Some(&mut owner));
-        }
-        if owner == state.pid
-            && unsafe { IsWindowVisible(hwnd) }.as_bool()
+        let owners = unsafe { &mut *(data.0 as *mut Vec<u32>) };
+        if unsafe { IsWindowVisible(hwnd) }.as_bool()
             && unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } & WS_EX_TOOLWINDOW.0 as isize == 0
             && unsafe { GetWindowTextLengthW(hwnd) } > 0
         {
-            state.found = true;
-            return BOOL(0);
+            let mut owner = 0;
+            unsafe {
+                GetWindowThreadProcessId(hwnd, Some(&mut owner));
+            }
+            owners.push(owner);
         }
         BOOL(1)
     }
-    let mut state = Visible { pid, found: false };
-    // SAFETY: EnumWindows invokes this callback synchronously while `state` lives.
-    unsafe {
-        let _ = EnumWindows(Some(find), LPARAM((&raw mut state) as isize));
-    }
-    state.found
+    // Share one lazy window enumeration for all Desktop renderers in this
+    // process snapshot. Code-only scans never enumerate windows.
+    let owners = windows.get_or_insert_with(|| {
+        let mut owners = Vec::<u32>::new();
+        // SAFETY: The callback runs synchronously while this vector lives.
+        unsafe {
+            let _ = EnumWindows(Some(find), LPARAM((&raw mut owners) as isize));
+        }
+        owners
+    });
+    owners.contains(&pid).then_some(true)
 }
 
 fn console_image(path: &Path) -> Option<bool> {
@@ -426,10 +456,12 @@ impl Monitor {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        self.current
+        let mut snapshot = self
+            .current
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        snapshot.providers[Provider::Claude as usize].expire_local(SystemTime::now());
+        snapshot.clone()
     }
 
     pub fn is_refreshing(&self) -> bool {
@@ -441,6 +473,16 @@ impl Monitor {
     }
 
     fn record_active(&mut self, active: ActiveClients) {
+        if !active.claude_desktop || !self.last_active.claude_desktop {
+            let mut stored = self
+                .current
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let claude = &mut stored.providers[Provider::Claude as usize];
+            if claude.local_account.is_some() {
+                *claude = ProviderUsage::default();
+            }
+        }
         if active.providers.has(Provider::Gemini)
             && (!self.last_active.providers.has(Provider::Gemini)
                 || active.antigravity != self.last_active.antigravity)
@@ -533,7 +575,10 @@ impl Drop for Monitor {
 }
 
 fn merge(previous: &mut ProviderUsage, fetched: ProviderUsage) {
-    if fetched.state == State::Unavailable && !previous.windows.is_empty() {
+    if fetched.state == State::Unavailable
+        && previous.local_account.is_none()
+        && !previous.windows.is_empty()
+    {
         previous.state = State::Unavailable;
     } else {
         *previous = fetched;
@@ -552,7 +597,7 @@ fn fetch_all() -> Snapshot {
                 return ProviderUsage::default();
             }
             match provider {
-                Provider::Claude => fetch_claude(&client),
+                Provider::Claude => fetch_claude(&client, active.claude_desktop),
                 Provider::Codex => fetch_codex(&client),
                 Provider::OpenCode => fetch_opencode(&client),
                 Provider::Gemini => fetch_gemini(&client, active.antigravity),
@@ -587,6 +632,7 @@ fn ready(windows: Vec<Window>) -> ProviderUsage {
         state: State::Ready,
         windows,
         fetched_at: Some(SystemTime::now()),
+        local_account: None,
     }
 }
 
@@ -594,13 +640,24 @@ fn home() -> Option<PathBuf> {
     env::var_os("USERPROFILE").map(PathBuf::from)
 }
 
-fn fetch_claude(client: &Client) -> ProviderUsage {
+fn fetch_claude(client: &Client, desktop_active: bool) -> ProviderUsage {
     let config = env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
     let home = home();
     let Some(path) = auth::claude_path(config.as_deref(), home.as_deref()) else {
         return unavailable();
     };
-    fetch_claude_at(client, &path, "https://api.anthropic.com/api/oauth/usage")
+    let fetched = fetch_claude_at(client, &path, "https://api.anthropic.com/api/oauth/usage");
+    desktop::fallback(fetched, desktop_active, config.as_deref(), || {
+        let roaming = env::var_os("APPDATA").map(PathBuf::from);
+        let local = env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        desktop::read(
+            &path,
+            home.as_deref(),
+            roaming.as_deref(),
+            local.as_deref(),
+            SystemTime::now(),
+        )
+    })
 }
 
 fn fetch_claude_at(client: &Client, path: &Path, endpoint: &str) -> ProviderUsage {
@@ -1384,6 +1441,7 @@ fn scan_rollout(path: &std::path::Path) -> Option<ProviderUsage> {
             state: State::Ready,
             windows,
             fetched_at,
+            local_account: None,
         });
     }
     None

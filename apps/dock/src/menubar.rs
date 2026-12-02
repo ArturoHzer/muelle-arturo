@@ -1274,7 +1274,8 @@ fn draw_usage_row(
             )?;
         }
         if usage.state == State::Unavailable
-            || usage.age_minutes().is_some_and(|minutes| minutes > 5)
+            || (usage.local_account.is_none()
+                && usage.age_minutes().is_some_and(|minutes| minutes > 5))
         {
             add_panel_text(
                 gfx,
@@ -1337,20 +1338,25 @@ fn draw_usage_row(
             State::SignIn if provider == Provider::Claude => text.usage_claude_sign_in,
             State::SignIn if provider == Provider::Gemini => text.usage_gemini_sign_in,
             State::SignIn => text.usage_sign_in,
+            State::Ready | State::Unavailable if usage.local_account.is_some() => {
+                text.usage_claude_sign_in
+            }
             State::Ready | State::Unavailable => text.usage_unavailable,
         };
-        add_panel_text(
-            gfx,
-            layers,
-            message,
-            left + px(53.0),
-            y + px(43.0),
-            scale,
-            12.0,
-            false,
-            ink,
-            0.72,
-        )?;
+        for (index, line) in message.lines().take(2).enumerate() {
+            let label =
+                gfx.text_brush_fitted(line, scale, 12.0, false, ink, (width - px(67.0)).max(1.0))?;
+            add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                left + px(53.0),
+                y + px(43.0 + index as f32 * 18.0),
+                label.width,
+                label.height,
+            )?
+            .SetOpacity(0.72)?;
+        }
     }
     Ok(())
 }
@@ -3732,11 +3738,12 @@ impl MenuBar {
             });
             self.position_usage_body()?;
         }
-        let newest_age = providers
+        // One source-neutral timestamp must not make older observations look fresh.
+        let oldest_age = providers
             .iter()
             .filter_map(|provider| provider.1.age_minutes())
-            .min();
-        if let Some(minutes) = newest_age {
+            .max();
+        if let Some(minutes) = oldest_age {
             let status = format!("{} {minutes} min", title.usage_updated);
             let label = gfx.text_brush_sized(&status, scale, 11.0, false, ink)?;
             add_visual(
@@ -4938,7 +4945,10 @@ fn usage_moment(
         .find_map(|provider| {
             let previous = old.get(provider);
             let current = new.get(provider);
-            if previous.state != State::Ready || current.state != State::Ready {
+            if previous.state != State::Ready
+                || current.state != State::Ready
+                || previous.local_account != current.local_account
+            {
                 return None;
             }
             let before_window = previous.main_window()?;
@@ -5059,12 +5069,11 @@ fn draw_compact_usage(
                 )?;
             }
         }
-        if half >= px(84.0) {
-            let ring = gfx.usage_ring(
-                usage.main_window().map(|window| window.used_percent),
-                scale,
-                *accent,
-            )?;
+        // Missing credentials or a failed request is unknown usage, not 0%.
+        if half >= px(84.0)
+            && let Some(window) = usage.main_window()
+        {
+            let ring = gfx.usage_ring(Some(window.used_percent), scale, *accent)?;
             add_visual(
                 c,
                 content,
@@ -6055,6 +6064,7 @@ mod island_tests {
                     })
                     .collect(),
                 fetched_at: Some(std::time::SystemTime::now()),
+                local_account: None,
             };
         }
         let opencode = &mut look.usage.providers[Provider::OpenCode as usize];
@@ -6645,6 +6655,7 @@ mod island_tests {
                 resets_at: None,
             }],
             fetched_at: Some(std::time::SystemTime::now() - Duration::from_secs(24 * 60 * 60)),
+            local_account: None,
         };
         let quota: Vec<_> = [300, 10_080, 43_200]
             .into_iter()
@@ -6672,6 +6683,7 @@ mod island_tests {
                         state: State::Ready,
                         windows: quota.clone(),
                         fetched_at: Some(std::time::SystemTime::now()),
+                        local_account: None,
                     };
                     bar.apply_look(&gfx, look.clone())?;
                     let current = bar.look.as_ref().context("rendered Go")?;
@@ -6900,6 +6912,53 @@ mod island_tests {
                 let label = gfx.text_brush_fitted(text, 1.0, 13.0, false, Ink::Dark, 160.0)?;
                 assert!(label.width > 0.0 && label.width <= 160.0);
                 assert!(label.height > 0.0 && label.height < 100.0);
+            }
+            // Desktop-only users need both lines, within the existing row,
+            // including translated scripts and high-DPI displays.
+            for scale in [1.0, 2.0] {
+                for usage in [
+                    ProviderUsage {
+                        state: State::SignIn,
+                        ..Default::default()
+                    },
+                    ProviderUsage {
+                        state: State::Ready,
+                        windows: vec![usage::Window {
+                            label: None,
+                            minutes: 300,
+                            used_percent: 30,
+                            resets_at: None,
+                        }],
+                        fetched_at: Some(std::time::SystemTime::now() - Duration::from_secs(300)),
+                        local_account: Some(serde_json::from_value(
+                            serde_json::json!({"account":"test-account", "organization":"test-org"}),
+                        )?),
+                    },
+                ] {
+                    let root = gfx.compositor.CreateContainerVisual()?;
+                    let layers = root.Children()?;
+                    draw_usage_row(
+                        &gfx,
+                        &layers,
+                        Provider::Claude,
+                        &usage,
+                        rgba(225, 123, 82, 255),
+                        scale,
+                        false,
+                        480.0 * scale,
+                        0.0,
+                    )?;
+                    assert!(layers.Count()? >= 5);
+                    let visuals = layers.First()?;
+                    while visuals.HasCurrent()? {
+                        let visual = visuals.Current()?;
+                        let position = visual.Offset()?;
+                        let size = visual.Size()?;
+                        assert!(position.X + size.X <= 457.0 * scale + 1.0);
+                        assert!(position.Y + size.Y <= ISLAND_ROW_HEIGHT * scale);
+                        visuals.MoveNext()?;
+                    }
+                }
             }
         }
         Ok(())
@@ -7221,6 +7280,83 @@ mod island_tests {
         }
         Ok(())
     }
+
+    #[test]
+    #[ignore = "Requires Windows composition; no windows, credentials or HTTP"]
+    fn compact_usage_rings_require_a_measured_quota_including_real_zero() -> Result<()> {
+        use windows::Win32::System::WinRT::{
+            CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT,
+            DispatcherQueueOptions,
+        };
+        // SAFETY: The dispatcher and off-screen visual tree belong to this thread.
+        let _queue = unsafe {
+            CreateDispatcherQueueController(DispatcherQueueOptions {
+                dwSize: size_of::<DispatcherQueueOptions>() as u32,
+                threadType: DQTYPE_THREAD_CURRENT,
+                apartmentType: DQTAT_COM_STA,
+            })?
+        };
+        let gfx = Gfx::new()?;
+        for light in [false, true] {
+            for scale in [1.0, 1.5, 2.0] {
+                let geometry = IslandGeometry {
+                    left: 0.0,
+                    top: 0.0,
+                    width: 150.0 * scale,
+                    scale,
+                    light,
+                };
+                for state in [State::Loading, State::SignIn, State::Unavailable] {
+                    let usage = ProviderUsage {
+                        state,
+                        ..Default::default()
+                    };
+                    let root = gfx.compositor.CreateContainerVisual()?;
+                    let layers = root.Children()?;
+                    draw_compact_usage(
+                        &gfx,
+                        &layers,
+                        geometry,
+                        HEIGHT * scale,
+                        &[(Provider::Claude, &usage, rgba(225, 123, 82, 255))],
+                    )?;
+                    assert_eq!(
+                        layers.Count()?,
+                        2,
+                        "unknown quota must only show its logo and dash"
+                    );
+                }
+                for percent in [0, 93, 100] {
+                    let usage = ProviderUsage {
+                        state: State::Ready,
+                        windows: vec![usage::Window {
+                            label: None,
+                            minutes: 300,
+                            used_percent: percent,
+                            resets_at: None,
+                        }],
+                        fetched_at: None,
+                        local_account: None,
+                    };
+                    let root = gfx.compositor.CreateContainerVisual()?;
+                    let layers = root.Children()?;
+                    draw_compact_usage(
+                        &gfx,
+                        &layers,
+                        geometry,
+                        HEIGHT * scale,
+                        &[(Provider::Claude, &usage, rgba(225, 123, 82, 255))],
+                    )?;
+                    assert_eq!(
+                        layers.Count()?,
+                        3,
+                        "real quota must keep its ring, even at zero"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -7240,6 +7376,7 @@ mod mascot_tests {
                     resets_at: None,
                 }],
                 fetched_at: None,
+                local_account: None,
             };
         }
         snapshot
@@ -7289,5 +7426,30 @@ mod mascot_tests {
         after.providers[Provider::Claude as usize].fetched_at =
             now.checked_sub(std::time::Duration::from_secs(60));
         assert!(usage_moment(&before, &after, &active).is_none());
+    }
+
+    #[test]
+    fn desktop_account_or_source_change_is_not_a_quota_reset() -> Result<()> {
+        let mut before = at(Some(95));
+        let mut after = at(Some(0));
+        let mut active = ActiveProviders::default();
+        active.0[Provider::Claude as usize] = true;
+        let account: usage::LocalAccount =
+            serde_json::from_value(serde_json::json!({"account":"a", "organization":"org"}))?;
+        for snapshot in [&mut before, &mut after] {
+            let quota = &mut snapshot.providers[Provider::Claude as usize];
+            quota.fetched_at = Some(std::time::SystemTime::now());
+            quota.local_account = Some(account.clone());
+        }
+        before.providers[Provider::Claude as usize].fetched_at =
+            Some(std::time::SystemTime::now() - Duration::from_secs(1));
+        assert!(usage_moment(&before, &after, &active).is_some());
+        after.providers[Provider::Claude as usize].local_account = Some(serde_json::from_value(
+            serde_json::json!({"account":"b", "organization":"org"}),
+        )?);
+        assert!(usage_moment(&before, &after, &active).is_none());
+        after.providers[Provider::Claude as usize].local_account = None;
+        assert!(usage_moment(&before, &after, &active).is_none());
+        Ok(())
     }
 }
