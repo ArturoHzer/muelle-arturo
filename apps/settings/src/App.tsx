@@ -535,7 +535,7 @@ export function App() {
                 <SubRow label={t.dockAutoHideSpeed} open={config.autoHide || (config.smartHide ?? false)}>
                   <Segmented<DockAutoHideSpeed>
                     label={t.dockAutoHideSpeed}
-                    value={config.dockAutoHideSpeed ?? "normal"}
+                    value={config.dockAutoHideSpeed ?? "fast"}
                     options={[
                       { value: "smooth", label: t.dockAutoHideSmooth },
                       { value: "normal", label: t.dockDensityNormal },

@@ -29,7 +29,7 @@ const base = {
   language: "en", menuBar: true, smartHide: false,
   iconSize: 48, magnifiedSize: 77,
   magnification: true, dockPosition: "bottom", genie: true, genieSpeed: "normal",
-  dockDensity: "normal", dockAutoHideSpeed: "normal", showStart: true,
+  dockDensity: "normal", dockAutoHideSpeed: "fast", showStart: true,
   showTrash: true, pinExplorer: true,
   showDownloads: true,
   showOtherWorkspaces: false,
@@ -613,6 +613,15 @@ test("a disconnected Dock display stays selected and refreshes only on focus", a
     assert.equal(reads, 2);
     assert.equal(view.timers.size, 0);
   } finally { cleanup(); }
+});
+
+test("missing dock animation speed defaults to fast", async () => {
+  const view = fixture("dock", { autoHide: true, dockAutoHideSpeed: undefined });
+  const unmount = await view.mount();
+  try {
+    const speed = [...elements(view.body())].find((node) => node.props.label === texts.en.dockAutoHideSpeed && "value" in node.props);
+    assert.equal(speed.props.value, "fast");
+  } finally { unmount(); }
 });
 
 test("dock choices save only the selected preferences and preserve icon size", async () => {

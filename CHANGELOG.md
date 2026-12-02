@@ -10,6 +10,12 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Fixed the Dock sometimes crashing at sign-in and never appearing, leaving
+  the Windows taskbar. Worker threads leaving COM's multithreaded apartment
+  could make Windows unload dcomp.dll while the Dock's compositor was still
+  being created on another thread. The apartment now stays alive for the
+  whole process, as Microsoft recommends.
+
 - Faster start at sign-in: the Dock no longer waits for its watchdog to launch
   (antivirus held that launch 1.6 s on the critical path), and the menu bar
   starts after the Dock's first frame, since it waits on Explorer for 2-5 s
@@ -68,6 +74,12 @@ copia la sección de la versión que se publica a la release de GitHub.
   absent instead of being estimated. Weather source credits and privacy are updated.
 
 ### Español
+
+- Corregido el Dock que a veces fallaba al iniciar sesión y no llegaba a
+  aparecer, dejando la barra de Windows. Los hilos auxiliares que salían del
+  apartamento COM multihilo podían hacer que Windows descargara dcomp.dll
+  mientras el compositor del Dock se creaba en otro hilo. Ahora ese
+  apartamento se mantiene vivo todo el proceso, como recomienda Microsoft.
 
 - Arranque más rápido al iniciar sesión: el Dock ya no espera a que se lance
   su proceso guardián (el antivirus retenía ese lanzamiento 1,6 s en el camino

@@ -162,7 +162,24 @@ fn launch_delay_ms() -> Option<u64> {
     }
 }
 
+/// See `initialize_dock`.
+fn keep_mta_alive() -> Result<()> {
+    // SAFETY: No arguments; the cookie is dropped without decrementing.
+    unsafe { windows::Win32::System::Com::CoIncrementMTAUsage() }
+        .context("no se pudo mantener el apartamento COM multihilo")?;
+    Ok(())
+}
+
 fn initialize_dock() -> Result<()> {
+    // Worker threads (Task Scheduler, icons, the tray) join and leave COM's
+    // multithreaded apartment. When the last one left, COM tore the MTA down
+    // and unloaded DLLs with it, dcomp.dll included, while the UI thread's
+    // compositor still used it: an access violation at sign-in, where those
+    // workers overlap the compositor's creation (crash dumps 7992, 8408,
+    // 7336). Keeping the MTA alive for the whole process, as Microsoft
+    // recommends for this, stops that. The usage is never released: the
+    // process ends with it.
+    keep_mta_alive()?;
     // SAFETY: Sets DPI awareness (if not already locked by the application manifest)
     // and initializes the dispatcher before creating windows.
     let _queue = unsafe {
@@ -181,4 +198,69 @@ fn initialize_dock() -> Result<()> {
         .name("muelle-autostart".into())
         .spawn(autostart::migrate);
     app::run()
+}
+
+#[cfg(test)]
+mod startup_com_tests {
+    use super::*;
+    use std::process::Command;
+    use windows::{
+        UI::Composition::Compositor,
+        Win32::System::{
+            Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
+            LibraryLoader::GetModuleHandleW,
+        },
+    };
+
+    /// Runs in a child process: the MTA is process-wide state.
+    #[test]
+    fn mta_child() -> Result<()> {
+        let Ok(mode) = env::var("MUELLE_MTA_TEST_CHILD") else {
+            return Ok(());
+        };
+        if mode == "kept" {
+            keep_mta_alive()?;
+        }
+        // As at startup: the UI thread's dispatcher queue and compositor...
+        let _queue = unsafe {
+            CreateDispatcherQueueController(DispatcherQueueOptions {
+                dwSize: size_of::<DispatcherQueueOptions>() as u32,
+                threadType: DQTYPE_THREAD_CURRENT,
+                apartmentType: DQTAT_COM_STA,
+            })?
+        };
+        // ...created while a worker is inside the MTA, which it leaves only
+        // afterwards, as `autostart::migrate` does at sign-in.
+        let (entered, inside) = std::sync::mpsc::channel();
+        let (created, leave) = std::sync::mpsc::channel::<()>();
+        let worker = std::thread::spawn(move || unsafe {
+            let ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+            let _ = entered.send(());
+            let _ = leave.recv();
+            if ok {
+                CoUninitialize();
+            }
+        });
+        inside.recv()?;
+        let compositor = Compositor::new()?;
+        let _visual = compositor.CreateSpriteVisual()?;
+        created.send(())?;
+        worker
+            .join()
+            .map_err(|_| anyhow::anyhow!("worker panicked"))?;
+        let loaded = unsafe { GetModuleHandleW(w!("dcomp.dll")) }.is_ok();
+        anyhow::ensure!(loaded, "dcomp.dll was unloaded under the compositor");
+        compositor.CreateSpriteVisual()?;
+        Ok(())
+    }
+
+    #[test]
+    fn the_compositor_survives_workers_leaving_the_multithreaded_apartment() -> Result<()> {
+        let status = Command::new(env::current_exe()?)
+            .args(["--exact", "startup_com_tests::mta_child", "--nocapture"])
+            .env("MUELLE_MTA_TEST_CHILD", "kept")
+            .status()?;
+        anyhow::ensure!(status.success(), "child failed: {status}");
+        Ok(())
+    }
 }

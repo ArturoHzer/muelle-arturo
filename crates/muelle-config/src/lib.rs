@@ -257,8 +257,8 @@ impl DockDensity {
 #[serde(rename_all = "lowercase")]
 pub enum DockAutoHideSpeed {
     Smooth,
-    Fast,
     #[default]
+    Fast,
     #[serde(other)]
     Normal,
 }
@@ -554,7 +554,7 @@ impl Default for Config {
             magnification: true,
             dock_position: DockPosition::Bottom,
             dock_density: DockDensity::Normal,
-            dock_auto_hide_speed: DockAutoHideSpeed::Normal,
+            dock_auto_hide_speed: DockAutoHideSpeed::Fast,
             show_start: true,
             show_trash: true,
             show_downloads: true,
@@ -946,13 +946,17 @@ mod tests {
     }
 
     #[test]
-    fn older_configs_keep_the_original_dock_defaults() -> Result<(), serde_json::Error> {
+    fn older_configs_use_the_fast_default_dock_speed() -> Result<(), serde_json::Error> {
         let config: Config = serde_json::from_str(r#"{"iconSize":64}"#)?;
         assert!(
             config.show_start && config.show_trash && config.show_downloads && config.pin_explorer
         );
         assert_eq!(config.dock_density.spacing(), (12.0, 9.0));
-        assert_eq!(config.dock_auto_hide_speed.omega(), 24.0);
+        assert_eq!(config.dock_auto_hide_speed, DockAutoHideSpeed::Fast);
+        assert_eq!(
+            Config::default().dock_auto_hide_speed,
+            DockAutoHideSpeed::Fast
+        );
         Ok(())
     }
 
