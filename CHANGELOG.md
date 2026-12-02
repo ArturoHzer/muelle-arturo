@@ -47,7 +47,7 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 - Santa's cap has a connected folded tip and pompom, shared by the Dock and
   Settings preview. Every Dock mascot can do three weightlifting repetitions
-  with coordinated arms, grounded feet and smoothly shaded steel/rubber weights.
+  with coordinated arms, grounded feet and all-white weights.
   Shoulder anchors, grips and lift heights fit each character; the bar stays
   below faces and beards, without duplicated hands or plates below the feet.
   Menu-bar visits include the same exercise, sized to the bar with room for plates.
@@ -113,7 +113,7 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 - El gorro de Papá Noel une el pliegue con el pompón en el Dock y en Ajustes.
   Todas las mascotas pueden hacer tres levantamientos, con brazos coordinados,
-  pies apoyados y pesas de metal y goma con volumen. La animación usa el compositor
+  pies apoyados y pesas completamente blancas. La animación usa el compositor
   y se detiene al interrumpirse o desactivar las animaciones.
   Los hombros, agarres y alturas se ajustan a cada personaje: la barra queda bajo
   la cara y la barba, sin manos duplicadas ni discos por debajo de los pies.
