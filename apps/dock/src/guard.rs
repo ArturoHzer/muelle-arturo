@@ -3,7 +3,12 @@
 //! Windows taskbar. Explicit recovery requests also replace that instance,
 //! after a bounded graceful close and restoration of the desktop.
 
-use std::{env, os::windows::process::CommandExt, process::Command, time::Duration};
+use std::{
+    env,
+    os::windows::process::CommandExt,
+    process::Command,
+    time::{Duration, Instant},
+};
 
 use anyhow::{Context, Result};
 use muelle_shell::{
@@ -13,6 +18,7 @@ use muelle_shell::{
 use windows::{
     Win32::{
         Foundation::{HANDLE, LPARAM, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM},
+        System::Diagnostics::Debug::CheckRemoteDebuggerPresent,
         System::Threading::{
             CreateEventW, EVENT_MODIFY_STATE, GetExitCodeProcess, NORMAL_PRIORITY_CLASS,
             OpenEventW, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
@@ -24,7 +30,7 @@ use windows::{
             SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW, WM_CLOSE,
         },
     },
-    core::{HSTRING, Owned},
+    core::{BOOL, HSTRING, Owned},
 };
 
 pub const FLAG: &str = "--guard";
@@ -36,6 +42,15 @@ const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 const HEALTH_INTERVAL_MS: u32 = 5_000;
 const PING_TIMEOUT_MS: u32 = 250;
 const MISSES_BEFORE_RESTORE: u8 = 4;
+/// About a minute without answering: the dock is replaced, not just covered
+/// for. A hung dock keeps its topmost windows, its AppBar reservation and its
+/// low-level mouse hook, which lags the mouse system-wide until Windows drops it.
+const MISSES_BEFORE_REPLACE: u8 = 12;
+/// A hung UI cannot process WM_CLOSE; don't wait long before terminating it.
+const HUNG_CLOSE_TIMEOUT_MS: u32 = 1_000;
+/// A dock that was itself a replacement is relaunched after another hang only
+/// if it ran this long first, so a hang at startup can't loop forever.
+const REPLACE_AGAIN_AFTER: Duration = Duration::from_secs(10 * 60);
 const CLOSE_TIMEOUT_MS: u32 = 8_000;
 
 fn recovery_event(pid: u32) -> HSTRING {
@@ -94,29 +109,44 @@ pub fn recover_existing() -> Result<()> {
     anyhow::bail!("Muelle aún está iniciándose o cerrándose; vuelve a abrirlo en unos segundos")
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    Fine,
+    /// Give the taskbar back while the dock may still recover by itself.
+    RestoreTaskbar,
+    /// The hang has lasted too long: stop this dock.
+    Replace,
+}
+
 #[derive(Default)]
 struct Health {
     missed: u8,
     restored: bool,
+    replaced: bool,
 }
 
 impl Health {
-    fn observe(&mut self, responsive: bool) -> bool {
+    fn observe(&mut self, responsive: bool) -> Verdict {
         if responsive {
-            self.missed = 0;
-            self.restored = false;
-            return false;
+            *self = Self::default();
+            return Verdict::Fine;
         }
         self.missed = self.missed.saturating_add(1);
+        if self.missed >= MISSES_BEFORE_REPLACE && !self.replaced {
+            self.replaced = true;
+            return Verdict::Replace;
+        }
         if self.missed >= MISSES_BEFORE_RESTORE && !self.restored {
             self.restored = true;
-            return true;
+            return Verdict::RestoreTaskbar;
         }
-        false
+        Verdict::Fine
     }
 }
 
-pub fn spawn() -> Result<Channels> {
+/// `recovered`: this dock is itself a replacement (`--recovered`), which the
+/// guard needs to keep hang recovery from looping.
+pub fn spawn(recovered: bool) -> Result<Channels> {
     // SAFETY: This process owns the event until run_dock finishes; the guard
     // opens its own handle, so it survives UI cleanup and forced termination.
     let event = unsafe {
@@ -143,8 +173,12 @@ pub fn spawn() -> Result<Channels> {
     std::thread::Builder::new()
         .name("muelle-guard-launch".into())
         .spawn(move || {
-            let launched = Command::new(exe)
-                .args([FLAG, &std::process::id().to_string()])
+            let mut command = Command::new(exe);
+            command.args([FLAG, &std::process::id().to_string()]);
+            if recovered {
+                command.arg(crate::recovery::RECOVERED_FLAG);
+            }
+            let launched = command
                 .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
                 .spawn();
             if let Err(error) = launched {
@@ -180,8 +214,9 @@ fn wait_ready_for(pid: u32, timeout: Duration) -> bool {
     }
 }
 
-/// Watchdog body: restores the taskbar after exit or a sustained UI hang.
-pub fn run(pid: u32) -> Result<()> {
+/// Watchdog body: restores the taskbar after exit or a sustained UI hang, and
+/// replaces a dock that stays hung.
+pub fn run(pid: u32, recovered: bool) -> Result<()> {
     // The watchdog may wait for weeks, so it should not compete for CPU or memory.
     power::run_as_background_process();
     // A fast startup failure can end the dock before this child opens it.
@@ -223,7 +258,7 @@ pub fn run(pid: u32) -> Result<()> {
             return Err(error.context("no se pudo abrir el canal de recuperación"));
         }
     };
-    let restart = match watch(pid, *process, *recovery) {
+    let restart = match watch(pid, *process, *recovery, recovered) {
         Ok(restart) => restart,
         Err(error) => {
             muelle_shell::log::line(&format!("no se pudo supervisar Muelle: {error:#}"));
@@ -250,7 +285,8 @@ pub fn run(pid: u32) -> Result<()> {
     Ok(())
 }
 
-fn watch(pid: u32, process: HANDLE, recovery: HANDLE) -> Result<bool> {
+fn watch(pid: u32, process: HANDLE, recovery: HANDLE, recovered: bool) -> Result<bool> {
+    let started = Instant::now();
     let mut health = Health::default();
     loop {
         // Reuse the existing health wait. A recovery request wakes immediately;
@@ -281,17 +317,50 @@ fn watch(pid: u32, process: HANDLE, recovery: HANDLE) -> Result<bool> {
         if wait != WAIT_TIMEOUT {
             anyhow::bail!("el guardián no pudo esperar al dock: {wait:?}");
         }
-        if health.observe(ui_responds(pid)) {
-            muelle_shell::log::line(
-                "la interfaz dejó de responder; se restaura la barra de Windows",
-            );
-            // Keep monitoring this process. An unrelated hung app must not
-            // hold the guard in window enumeration while it repairs the shell.
-            taskbar::give_back_on_exit();
-            // Apps must not wait on a hung window for their overlay calls.
-            muelle_shell::taskband::restore_after_exit();
+        match health.observe(ui_responds(pid)) {
+            Verdict::Fine => {}
+            Verdict::RestoreTaskbar => {
+                muelle_shell::log::line(
+                    "la interfaz dejó de responder; se restaura la barra de Windows",
+                );
+                // Keep monitoring this process. An unrelated hung app must not
+                // hold the guard in window enumeration while it repairs the shell.
+                taskbar::give_back_on_exit();
+                // Apps must not wait on a hung window for their overlay calls.
+                muelle_shell::taskband::restore_after_exit();
+            }
+            Verdict::Replace if debugger_attached(process) => {
+                // Stopped at a breakpoint, not hung: never kill a debugged dock.
+                muelle_shell::log::line(
+                    "la interfaz sigue sin responder, pero hay un depurador; no se reemplaza",
+                );
+            }
+            Verdict::Replace => {
+                let relaunch = may_relaunch(recovered, started.elapsed());
+                muelle_shell::log::line(if relaunch {
+                    "la interfaz sigue sin responder; se reemplaza el dock"
+                } else {
+                    "la interfaz de reemplazo volvió a bloquearse; se cierra sin relanzar"
+                });
+                let stopped = stop_dock(pid, process, HUNG_CLOSE_TIMEOUT_MS)?;
+                return Ok(stopped && relaunch);
+            }
         }
     }
+}
+
+fn may_relaunch(recovered: bool, uptime: Duration) -> bool {
+    !recovered || uptime >= REPLACE_AGAIN_AFTER
+}
+
+fn debugger_attached(process: HANDLE) -> bool {
+    let mut present = BOOL::from(false);
+    // SAFETY: `process` is the dock's live handle, owned by `run`; on failure
+    // `present` stays false and the hang is handled as usual.
+    unsafe {
+        let _ = CheckRemoteDebuggerPresent(process, &mut present);
+    }
+    present.as_bool()
 }
 
 /// Only the parent's process handle can be terminated. Try ordinary window
@@ -472,9 +541,9 @@ mod tests {
             unsafe { WaitForSingleObject(child.handle(), 5_000) },
             WAIT_OBJECT_0
         );
-        assert!(!watch(child.0.id(), child.handle(), *request)?);
+        assert!(!watch(child.0.id(), child.handle(), *request, false)?);
         unsafe { SetEvent(*request)? };
-        assert!(watch(child.0.id(), child.handle(), *request)?);
+        assert!(watch(child.0.id(), child.handle(), *request, false)?);
         Ok(())
     }
 
@@ -511,7 +580,7 @@ mod tests {
             GetExitCodeProcess(child.handle(), &mut code)?;
         }
         assert_eq!(code, 0xC0000005);
-        assert!(!watch(child.0.id(), child.handle(), *request)?);
+        assert!(!watch(child.0.id(), child.handle(), *request, false)?);
         Ok(())
     }
 
@@ -530,11 +599,11 @@ mod tests {
     fn intermittent_delay_does_not_restore_the_taskbar() {
         let mut health = Health::default();
         for _ in 0..3 {
-            assert!(!health.observe(false));
+            assert_eq!(health.observe(false), Verdict::Fine);
         }
-        assert!(!health.observe(true));
+        assert_eq!(health.observe(true), Verdict::Fine);
         for _ in 0..3 {
-            assert!(!health.observe(false));
+            assert_eq!(health.observe(false), Verdict::Fine);
         }
     }
 
@@ -542,14 +611,57 @@ mod tests {
     fn sustained_hang_restores_once_until_recovery() {
         let mut health = Health::default();
         for _ in 0..3 {
-            assert!(!health.observe(false));
+            assert_eq!(health.observe(false), Verdict::Fine);
         }
-        assert!(health.observe(false));
-        assert!(!health.observe(false));
-        assert!(!health.observe(true));
+        assert_eq!(health.observe(false), Verdict::RestoreTaskbar);
+        assert_eq!(health.observe(false), Verdict::Fine);
+        assert_eq!(health.observe(true), Verdict::Fine);
         for _ in 0..3 {
-            assert!(!health.observe(false));
+            assert_eq!(health.observe(false), Verdict::Fine);
         }
-        assert!(health.observe(false));
+        assert_eq!(health.observe(false), Verdict::RestoreTaskbar);
+    }
+
+    #[test]
+    fn a_hang_that_lasts_replaces_the_dock_once() {
+        let mut health = Health::default();
+        let verdicts: Vec<Verdict> = (0..MISSES_BEFORE_REPLACE + 3)
+            .map(|_| health.observe(false))
+            .collect();
+        let at = |verdict: Verdict| verdicts.iter().position(|seen| *seen == verdict);
+        assert_eq!(
+            at(Verdict::RestoreTaskbar),
+            Some(usize::from(MISSES_BEFORE_RESTORE) - 1)
+        );
+        assert_eq!(
+            at(Verdict::Replace),
+            Some(usize::from(MISSES_BEFORE_REPLACE) - 1)
+        );
+        assert_eq!(
+            verdicts
+                .iter()
+                .filter(|seen| **seen == Verdict::Replace)
+                .count(),
+            1
+        );
+        // A dock that answers again starts over: no replacement is pending.
+        assert_eq!(health.observe(true), Verdict::Fine);
+        for _ in 1..MISSES_BEFORE_RESTORE {
+            assert_eq!(health.observe(false), Verdict::Fine);
+        }
+    }
+
+    #[test]
+    fn a_replacement_that_hangs_again_soon_is_not_relaunched() {
+        assert!(may_relaunch(false, Duration::ZERO));
+        assert!(!may_relaunch(true, Duration::from_secs(70)));
+        assert!(may_relaunch(true, REPLACE_AGAIN_AFTER));
+    }
+
+    #[test]
+    fn a_running_process_without_a_debugger_is_not_reported_as_debugged() -> Result<()> {
+        let child = TestChild::spawn("blocked")?;
+        assert!(!debugger_attached(child.handle()));
+        Ok(())
     }
 }

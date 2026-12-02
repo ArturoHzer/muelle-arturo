@@ -1046,8 +1046,13 @@ pub fn apply_theme(dark: bool) {
 
     static FUNCTIONS: OnceLock<Option<(SetPreferredAppMode, FlushMenuThemes)>> = OnceLock::new();
     let functions = FUNCTIONS.get_or_init(|| {
+        // Before 1903, ordinal 135 was AllowDarkModeForApp(bool): calling it
+        // with this signature is undefined. Keep the menus light there.
+        if !muelle_shell::system::is_at_least_1903() {
+            return None;
+        }
         // SAFETY: Functions exported at these ordinals have these signatures
-        // since Windows 10 1903, and the library is never unloaded.
+        // since Windows 10 1903 (checked above), and the library is never unloaded.
         unsafe {
             let module = LoadLibraryW(w!("uxtheme.dll")).ok()?;
             let set = GetProcAddress(module, PCSTR(135 as *const u8))?;

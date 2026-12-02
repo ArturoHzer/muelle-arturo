@@ -10,12 +10,46 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- A Dock that stays frozen is now replaced: after about 20 seconds the
+  Windows taskbar comes back as before, and after about a minute the frozen
+  Dock is closed and a new one starts. A frozen Dock kept its windows on top
+  and its mouse hook, which could make the mouse lag. A replacement that
+  freezes again within 10 minutes is closed without restarting, and a Dock
+  paused in a debugger is never closed.
+
+- Clicks or animation ends discarded while the Dock was busy are now written
+  to muelle.log with a running count, instead of only to a console a release
+  build doesn't have.
+
+- Dark context menus use undocumented Windows functions only on Windows 10
+  1903 or later, where they have the expected signature.
+
+- A nightly Desktop tests workflow runs the regression tests that need a
+  real Windows desktop, which ordinary CI skips.
+
 - Alt+Tab hides and pauses the persistent mascot, then resumes the same pose,
   animations and remaining action time. Menu-bar layout changes preserve its
   position wherever it fits; otherwise its path is constrained to the free
   space. With no room it waits hidden, without polling or a running action timer.
 
 ### Español
+
+- Un Dock que se queda congelado ahora se reemplaza: a los 20 segundos vuelve
+  la barra de tareas de Windows, como antes, y al minuto se cierra el Dock
+  congelado y se inicia uno nuevo. Un Dock congelado mantenía sus ventanas
+  encima y su gancho del ratón, que podía ralentizar el puntero. Un reemplazo
+  que se congela otra vez antes de 10 minutos se cierra sin reiniciarse, y un
+  Dock detenido en un depurador nunca se cierra.
+
+- Los clics o finales de animación descartados mientras el Dock estaba ocupado
+  se anotan en muelle.log con un recuento, no solo en una consola que la
+  versión publicada no tiene.
+
+- Los menús contextuales oscuros usan funciones no documentadas de Windows
+  solo desde Windows 10 1903, donde tienen la firma esperada.
+
+- Un flujo nocturno «Desktop tests» ejecuta las pruebas de regresión que
+  necesitan un escritorio de Windows real y que la CI normal omite.
 
 - Alt+Tab oculta y pausa la mascota permanente; después retoma la misma pose,
   animaciones y tiempo restante. Los cambios de espacio de la barra conservan
