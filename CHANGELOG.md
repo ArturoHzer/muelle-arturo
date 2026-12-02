@@ -8,6 +8,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ## [Unreleased]
 
+## [0.1.29]
+
 ### English
 
 - AI usage no longer draws an empty quota ring when no quota is available.
