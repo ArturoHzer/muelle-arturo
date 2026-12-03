@@ -1,9 +1,17 @@
 //! Synthetic credentials and loopback HTTP only; never read a user's session.
 use super::*;
+use super::{
+    claude::fetch_claude_at, clients::ActiveClients, gemini::fetch_gemini_cli_at, monitor::merge,
+};
+use reqwest::blocking::Client;
 use std::{
-    io::Write,
+    fs,
+    io::{Read, Write},
     net::{TcpListener, TcpStream},
-    sync::atomic::AtomicUsize,
+    path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
 struct Credentials(PathBuf);
