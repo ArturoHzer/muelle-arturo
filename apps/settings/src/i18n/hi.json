@@ -193,7 +193,7 @@
   "wallpaperAutomatic": "वॉलपेपर अपने आप बदलें",
   "wallpaperAutomaticHint": "Muelle बंद होने पर भी गैलरी बदलती रहती है। मूल चित्र एक बार डाउनलोड होते हैं (19 MB)।",
   "wallpaperInterval": "बदलने का अंतराल",
-  "wallpaperIntervalOptions": ["15 मिनट", "30 मिनट", "1 घंटा", "6 घंटे", "1 दिन"],
+  "wallpaperIntervalOptions": ["1 मिनट", "2 मिनट", "3 मिनट", "4 मिनट", "5 मिनट", "6 मिनट", "7 मिनट", "8 मिनट", "9 मिनट", "10 मिनट"],
   "wallpaperSlideshowPreparing": "गैलरी तैयार हो रही है…",
   "wallpaperSlideshowError": "स्वचालित वॉलपेपर सेटिंग लागू या सत्यापित नहीं हो सकी। फिर कोशिश करें।",
   "wallpaperApplyLabel": "{name} को वॉलपेपर बनाएँ",

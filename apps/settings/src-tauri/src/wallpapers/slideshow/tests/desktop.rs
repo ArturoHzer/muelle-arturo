@@ -127,20 +127,20 @@ fn native_activation_preserves_previous_timing_on_rejection_and_freezes_each_scr
         .map(|id| cache::materialize(entry(id)?, &root.0, fetch))
         .collect::<Result<_, _>>()?;
     let state = Rc::new(RefCell::new(State {
-        tick: 900_000,
+        tick: 120_000,
         current: paths.clone(),
         reject: true,
         ..Default::default()
     }));
     let desktop: IDesktopWallpaper = Desktop(state.clone()).into();
-    assert!(start(&desktop, &paths, 3_600_000).is_err());
-    assert_eq!(state.borrow().tick, 900_000);
+    assert!(start(&desktop, &paths, 600_000).is_err());
+    assert_eq!(state.borrow().tick, 120_000);
     assert_eq!(state.borrow().options, DESKTOP_SLIDESHOW_OPTIONS::default());
     assert!(!snapshot(&desktop, &root.0)?.enabled);
     state.borrow_mut().reject = false;
-    start(&desktop, &paths, 3_600_000)?;
+    start(&desktop, &paths, 600_000)?;
     assert!(snapshot(&desktop, &root.0)?.enabled);
-    assert_eq!(snapshot(&desktop, &root.0)?.interval_minutes, 60);
+    assert_eq!(snapshot(&desktop, &root.0)?.interval_minutes, 10);
     assert!(!snapshot(&desktop, &root.0.join("unrelated"))?.enabled);
     assert!(freeze(&desktop, |_| Err("Windows refused".into())).is_err());
     assert!(state.borrow().applied.is_empty());
@@ -161,6 +161,6 @@ fn native_activation_preserves_previous_timing_on_rejection_and_freezes_each_scr
         ]
     );
     assert!(!snapshot(&desktop, &root.0)?.enabled);
-    assert_eq!(snapshot(&desktop, &root.0)?.interval_minutes, 60);
+    assert_eq!(snapshot(&desktop, &root.0)?.interval_minutes, 10);
     Ok(())
 }

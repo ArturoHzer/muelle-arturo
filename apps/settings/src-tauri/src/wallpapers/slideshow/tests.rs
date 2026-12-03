@@ -8,7 +8,7 @@ fn intervals_are_bounded_and_unknown_values_cannot_reach_windows() {
     for minutes in INTERVALS {
         assert_eq!(interval(minutes), Ok(minutes * 60_000));
     }
-    for minutes in [0, 1, 14, 61, 1441, u32::MAX] {
+    for minutes in [0, 11, 15, 30, 60, 1440, u32::MAX] {
         assert!(interval(minutes).is_err());
     }
 }

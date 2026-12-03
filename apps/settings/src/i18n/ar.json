@@ -193,7 +193,7 @@
   "wallpaperAutomatic": "تغيير الخلفية تلقائيًا",
   "wallpaperAutomaticHint": "تتناوب صور المعرض حتى عند إغلاق Muelle. تُنزّل الصور الأصلية مرة واحدة (19 MB).",
   "wallpaperInterval": "التغيير كل",
-  "wallpaperIntervalOptions": ["15 دقيقة", "30 دقيقة", "ساعة واحدة", "6 ساعات", "يوم واحد"],
+  "wallpaperIntervalOptions": ["دقيقة واحدة", "دقيقتان", "3 دقائق", "4 دقائق", "5 دقائق", "6 دقائق", "7 دقائق", "8 دقائق", "9 دقائق", "10 دقائق"],
   "wallpaperSlideshowPreparing": "جارٍ تجهيز المعرض…",
   "wallpaperSlideshowError": "تعذّر تطبيق إعداد الخلفية التلقائية أو التحقق منه. حاول مرة أخرى.",
   "wallpaperApplyLabel": "استخدام {name} كخلفية",

@@ -193,7 +193,7 @@
   "wallpaperAutomatic": "Cambiar fondo automáticamente",
   "wallpaperAutomaticHint": "Alterna la galería, incluso con Muelle cerrado. Descarga los originales una vez (19 MB).",
   "wallpaperInterval": "Cambiar cada",
-  "wallpaperIntervalOptions": ["15 minutos", "30 minutos", "1 hora", "6 horas", "1 día"],
+  "wallpaperIntervalOptions": ["1 minuto", "2 minutos", "3 minutos", "4 minutos", "5 minutos", "6 minutos", "7 minutos", "8 minutos", "9 minutos", "10 minutos"],
   "wallpaperSlideshowPreparing": "Preparando galería…",
   "wallpaperSlideshowError": "No se pudo aplicar o comprobar el cambio automático de fondo. Inténtalo de nuevo.",
   "wallpaperApplyLabel": "Usar {name} como fondo",

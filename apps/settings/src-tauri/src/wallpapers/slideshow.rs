@@ -6,8 +6,8 @@ use windows::Win32::UI::Shell::{
     IShellItemArray, SHCreateShellItemArrayFromIDLists, SHParseDisplayName, SIGDN_FILESYSPATH,
 };
 
-const DEFAULT_MINUTES: u32 = 60;
-const INTERVALS: [u32; 5] = [15, 30, 60, 360, 1440];
+const DEFAULT_MINUTES: u32 = 10;
+const INTERVALS: [u32; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /// These become Windows' background source. Keep them outside disposable app
 /// data so closing/uninstalling Muelle cannot break a slideshow the user chose.

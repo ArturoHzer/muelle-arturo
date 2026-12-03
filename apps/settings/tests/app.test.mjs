@@ -96,7 +96,7 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
         case "wallpaper_preview": return galleryNative.preview?.() ?? null;
         case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
         case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
-        case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 60 };
+        case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 10 };
         case "set_wallpaper_slideshow": slideshowCalls.push({ ...args }); return galleryNative.setSlideshow?.(args) ?? { ...args };
         case "pick_clock_target": clockPicks.push({ ...args }); return galleryNative.clockTarget ?? null;
         case "default_config": return { ...base, autoHide: false, smartHide: true };
@@ -215,13 +215,29 @@ const wallpaperButtons = (view) => [...elements(view.body())].filter((node) => n
 
 const rotationToggle = (view) => [...elements(view.body())].find((node) => node.props.label === texts.en.wallpaperAutomatic && typeof node.props.onChange === "function");
 
+test("rotation offers exactly 1 through 10 minutes and does not silently change an older Windows interval", async () => {
+  for (const language of Object.keys(texts)) {
+    const view = fixture("gallery", { language }, undefined, { slideshow: { enabled: true, intervalMinutes: 60 } });
+    await view.mount();
+    const selector = [...elements(view.body())].find((node) => node.props.label === texts[language].wallpaperInterval && typeof node.props.onChange === "function");
+    assert.deepEqual(selector.props.options.map((option) => option.value), Array.from({ length: 10 }, (_, index) => String(index + 1)));
+    assert.equal(texts[language].wallpaperIntervalOptions.length, 10);
+    assert.ok(selector.props.options.every((option) => option.label.length > 0));
+    assert.equal(selector.props.value, "", "an older interval must not be displayed as a different active interval");
+    assert.deepEqual(view.slideshowCalls, []);
+    view.change(texts[language].wallpaperInterval, "10");
+    await settle();
+    assert.deepEqual(view.slideshowCalls, [{ enabled: true, intervalMinutes: 10 }]);
+  }
+});
+
 test("gallery rotation reads Windows on entry and focus without starting timers or changing it", async () => {
-  let state = { enabled: true, intervalMinutes: 30 };
+  let state = { enabled: true, intervalMinutes: 3 };
   const view = fixture("gallery", {}, undefined, { slideshow: () => state });
   assert.equal(rotationToggle(view).props.checked, undefined);
   const cleanup = await view.mount();
   assert.equal(rotationToggle(view).props.checked, true);
-  state = { enabled: false, intervalMinutes: 60 };
+  state = { enabled: false, intervalMinutes: 10 };
   await view.focus();
   assert.equal(rotationToggle(view).props.checked, false);
   assert.deepEqual(view.slideshowCalls, []);
@@ -237,12 +253,12 @@ test("preparing rotation serializes rapid changes and only shows the confirmed s
   view.change(texts.en.wallpaperAutomatic, true);
   view.change(texts.en.wallpaperAutomatic, true);
   await wallpaperButtons(view)[0].props.onClick();
-  assert.deepEqual(view.slideshowCalls, [{ enabled: true, intervalMinutes: 60 }]);
+  assert.deepEqual(view.slideshowCalls, [{ enabled: true, intervalMinutes: 10 }]);
   assert.deepEqual(view.wallpaperCalls, []);
   assert.equal(rotationToggle(view).props.checked, false);
   assert.equal(rotationToggle(view).props.disabled, true);
   assert.ok(wallpaperButtons(view).every((button) => button.props.disabled));
-  finish({ enabled: true, intervalMinutes: 60 });
+  finish({ enabled: true, intervalMinutes: 10 });
   await settle();
   assert.equal(rotationToggle(view).props.checked, true);
   assert.equal(rotationToggle(view).props.disabled, false);
@@ -253,7 +269,7 @@ test("rotation failure reads back Windows and offers retry without pretending it
   let fail = true;
   const view = fixture("gallery", {}, undefined, { setSlideshow: () => {
     if (fail) throw new Error("offline");
-    return { enabled: true, intervalMinutes: 60 };
+    return { enabled: true, intervalMinutes: 10 };
   } });
   await view.mount();
   view.change(texts.en.wallpaperAutomatic, true);
@@ -268,16 +284,16 @@ test("rotation failure reads back Windows and offers retry without pretending it
 });
 
 test("a manual gallery choice stops rotation and an interval change does not change the image", async () => {
-  let state = { enabled: true, intervalMinutes: 60 };
+  let state = { enabled: true, intervalMinutes: 10 };
   const view = fixture("gallery", {}, undefined, {
     slideshow: () => state,
     setSlideshow: (next) => state = next,
-    apply: () => { state = { enabled: false, intervalMinutes: 60 }; },
+    apply: () => { state = { enabled: false, intervalMinutes: 10 }; },
   });
   await view.mount();
-  view.change(texts.en.wallpaperInterval, "30");
+  view.change(texts.en.wallpaperInterval, "3");
   await settle();
-  assert.deepEqual(view.slideshowCalls, [{ enabled: true, intervalMinutes: 30 }]);
+  assert.deepEqual(view.slideshowCalls, [{ enabled: true, intervalMinutes: 3 }]);
   assert.deepEqual(view.wallpaperCalls, []);
   await wallpaperButtons(view)[2].props.onClick();
   assert.deepEqual(view.wallpaperCalls, [{ id: 3 }]);
@@ -288,7 +304,7 @@ test("an unavailable system read keeps rotation unknown and recovers with the re
   let fail = true;
   const view = fixture("gallery", {}, undefined, { slideshow: () => {
     if (fail) throw new Error("COM unavailable");
-    return { enabled: false, intervalMinutes: 30 };
+    return { enabled: false, intervalMinutes: 3 };
   } });
   await view.mount();
   assert.equal(rotationToggle(view).props.checked, undefined);
@@ -306,10 +322,10 @@ test("a late rotation snapshot cannot override a newer manual wallpaper choice",
   let reads = 0;
   const view = fixture("gallery", {}, undefined, { slideshow: () => ++reads === 1
     ? new Promise((resolve) => { finish = resolve; })
-    : { enabled: false, intervalMinutes: 30 } });
+    : { enabled: false, intervalMinutes: 3 } });
   await view.mount();
   await wallpaperButtons(view)[2].props.onClick();
-  finish({ enabled: true, intervalMinutes: 60 });
+  finish({ enabled: true, intervalMinutes: 10 });
   await settle();
   assert.equal(rotationToggle(view).props.checked, false);
 });

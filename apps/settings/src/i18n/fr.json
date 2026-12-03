@@ -193,7 +193,7 @@
   "wallpaperAutomatic": "Changer le fond automatiquement",
   "wallpaperAutomaticHint": "Fait défiler la galerie, même lorsque Muelle est fermé. Télécharge les originaux une seule fois (19 Mo).",
   "wallpaperInterval": "Changer toutes les",
-  "wallpaperIntervalOptions": ["15 minutes", "30 minutes", "1 heure", "6 heures", "1 jour"],
+  "wallpaperIntervalOptions": ["1 minute", "2 minutes", "3 minutes", "4 minutes", "5 minutes", "6 minutes", "7 minutes", "8 minutes", "9 minutes", "10 minutes"],
   "wallpaperSlideshowPreparing": "Préparation de la galerie…",
   "wallpaperSlideshowError": "Impossible d’appliquer ou de vérifier le changement automatique. Réessayez.",
   "wallpaperApplyLabel": "Utiliser {name} comme fond",

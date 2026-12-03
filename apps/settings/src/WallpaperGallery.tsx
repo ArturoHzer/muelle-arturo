@@ -100,18 +100,19 @@ export function WallpaperGallery({ texts, onApplied }: { texts: WallpaperTexts; 
     }
   };
 
-  const intervals = [15, 30, 60, 360, 1440];
-  const minutes = slideshow?.intervalMinutes ?? 60;
+  const intervals = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const minutes = slideshow?.intervalMinutes ?? 10;
+  const supportedInterval = intervals.includes(minutes);
   const options = intervals.map((value, index) => ({ value: String(value), label: texts.wallpaperIntervalOptions[index] }));
-  if (!intervals.includes(minutes)) options.push({ value: String(minutes), label: `${minutes} min` });
 
   return <Card title={texts.wallpaperGalleryTitle}>
     <Row label={texts.wallpaperAutomatic} hint={texts.wallpaperAutomaticHint}>
       <Toggle label={texts.wallpaperAutomatic} checked={slideshow?.enabled} disabled={changing || pending !== null}
-        onChange={(enabled) => void changeSlideshow(enabled, intervals.includes(minutes) ? minutes : 60)} />
+        onChange={(enabled) => void changeSlideshow(enabled, supportedInterval ? minutes : 10)} />
     </Row>
     <SubRow open={slideshow?.enabled ?? false} label={texts.wallpaperInterval}>
-      <Select label={texts.wallpaperInterval} value={String(minutes)} options={options}
+      <Select label={texts.wallpaperInterval} value={supportedInterval ? String(minutes) : ""} options={options}
+        placeholder={supportedInterval ? undefined : "—"}
         disabled={changing || pending !== null} onChange={(value) => void changeSlideshow(true, Number(value))} />
     </SubRow>
     {changing || slideshowFailed ? <p className="wallpaper-status" role={slideshowFailed ? "alert" : "status"}>

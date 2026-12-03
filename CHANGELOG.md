@@ -11,7 +11,7 @@ copia la sección de la versión que se publica a la release de GitHub.
 ### English
 
 - Appearance's wallpaper gallery offers an opt-in automatic rotation switch
-  and interval selector. Windows schedules changes even with Muelle closed,
+  and a 1–10 minute interval selector. Windows schedules changes even with Muelle closed,
   using verified originals downloaded once. Disabling keeps the visible image;
   selecting a still image stops rotation. No background polling is added.
 
@@ -22,7 +22,7 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
-- La galería de Apariencia incluye cambio automático opcional e intervalo.
+- La galería de Apariencia incluye cambio automático opcional cada 1–10 minutos.
   Windows alterna los originales verificados descargados una vez, incluso con
   Muelle cerrado. Apagarlo conserva la imagen visible; elegir un fondo fijo
   detiene la rotación. No se añaden consultas periódicas.

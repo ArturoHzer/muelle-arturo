@@ -193,7 +193,7 @@
   "wallpaperAutomatic": "স্বয়ংক্রিয়ভাবে ওয়ালপেপার বদলান",
   "wallpaperAutomaticHint": "Muelle বন্ধ থাকলেও গ্যালারির ছবি পাল্টায়। মূল ছবিগুলি একবার ডাউনলোড হয় (19 MB)।",
   "wallpaperInterval": "বদলানোর ব্যবধান",
-  "wallpaperIntervalOptions": ["15 মিনিট", "30 মিনিট", "1 ঘণ্টা", "6 ঘণ্টা", "1 দিন"],
+  "wallpaperIntervalOptions": ["1 মিনিট", "2 মিনিট", "3 মিনিট", "4 মিনিট", "5 মিনিট", "6 মিনিট", "7 মিনিট", "8 মিনিট", "9 মিনিট", "10 মিনিট"],
   "wallpaperSlideshowPreparing": "গ্যালারি প্রস্তুত হচ্ছে…",
   "wallpaperSlideshowError": "স্বয়ংক্রিয় ওয়ালপেপার সেটিং প্রয়োগ বা যাচাই করা যায়নি। আবার চেষ্টা করুন।",
   "wallpaperApplyLabel": "{name} ওয়ালপেপার হিসেবে ব্যবহার করুন",
