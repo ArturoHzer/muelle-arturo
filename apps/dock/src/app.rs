@@ -38,7 +38,7 @@ use std::{
     collections::HashMap,
     sync::{
         OnceLock,
-        atomic::{AtomicIsize, AtomicU8, Ordering},
+        atomic::{AtomicIsize, AtomicU8, AtomicU32, Ordering},
     },
     thread,
     time::Instant,
@@ -321,6 +321,8 @@ static CONFIG_CHANGED: OnceLock<u32> = OnceLock::new();
 /// another thread.
 static MAIN_WINDOW: AtomicIsize = AtomicIsize::new(0);
 static DROP_WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// Messages `with_app_then` had to discard because the app state was borrowed.
+static DROPPED_EVENTS: AtomicU32 = AtomicU32::new(0);
 static MINIMIZE_HOOK: AtomicIsize = AtomicIsize::new(0);
 static CLOAK_HOOK: AtomicIsize = AtomicIsize::new(0);
 static FOREGROUND_HOOK: AtomicIsize = AtomicIsize::new(0);
@@ -862,7 +864,12 @@ pub(crate) fn with_app_then(what: &str, action: impl FnOnce(&mut App) -> Result<
         // Modal calls run outside the borrow, so this should not happen. If it
         // does, discard the message rather than terminating the dock.
         let Ok(mut app) = cell.try_borrow_mut() else {
-            eprintln!("muelle: {what}: el dock estaba ocupado; se ignora");
+            // Write it to muelle.log, not only stderr (which a release dock
+            // lacks), so a dropped click or animation end shows in bug reports.
+            let dropped = DROPPED_EVENTS.fetch_add(1, Ordering::Relaxed) + 1;
+            muelle_shell::log::line(&format!(
+                "{what}: el dock estaba ocupado; se ignora (descartados: {dropped})"
+            ));
             return None;
         };
         match app.as_mut().map(action) {

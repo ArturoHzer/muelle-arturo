@@ -59,8 +59,8 @@ en desarrollo activo.
   Claude usa la sesión de Code, con respaldo local de Desktop si se verifican
   la cuenta y la organización y la muestra no supera los 20 minutos.
   No se lee la sesión del navegador ni se descifran credenciales de Desktop.
-- App de Ajustes con cambios en vivo y efecto genio configurable. Ocho idiomas:
-  español, inglés, francés, chino simplificado, hindi, árabe, bengalí y portugués.
+- App de Ajustes con cambios en vivo y efecto genio configurable. Nueve idiomas:
+  español, inglés, francés, chino simplificado, hindi, árabe, bengalí, portugués y ruso.
   Elige uno en el desplegable o sigue automáticamente el idioma de Windows.
 
 El efecto genio está **activado por defecto** y se puede desactivar en Ajustes →

@@ -15,6 +15,34 @@ copia la sección de la versión que se publica a la release de GitHub.
   using verified originals downloaded once. Disabling keeps the visible image;
   selecting a still image stops rotation. No background polling is added.
 
+- A Dock that stays frozen is now replaced: after about 20 seconds the
+  Windows taskbar comes back as before, and after about a minute the frozen
+  Dock is closed and a new one starts. A frozen Dock kept its windows on top
+  and its mouse hook, which could make the mouse lag. A replacement that
+  freezes again within 10 minutes is closed without restarting, and a Dock
+  paused in a debugger is never closed.
+
+- Clicks or animation ends discarded while the Dock was busy are now written
+  to muelle.log with a running count, instead of only to a console a release
+  build doesn't have.
+
+- Russian now works everywhere: choosing Русский in Settings no longer falls
+  back to the Windows language, and the Dock, menu bar and weather are
+  translated. Windows set to Russian selects it automatically. A test now
+  checks that every language Settings offers is known to the Dock.
+
+- AI usage no longer stops refreshing for good if its helper process hangs:
+  the helper is stopped after 60 seconds and the next refresh runs as usual.
+
+- At startup the Dock checks whether each pinned app still exists once
+  instead of twice.
+
+- Settings writes errors it recovers from quietly to muelle.log, so bug
+  reports include them.
+
+- The code-signing guide referenced by the release and WinGet workflows is
+  now in the repository as CODE-SIGNING.md.
+
 - Alt+Tab hides and pauses the persistent mascot, then resumes the same pose,
   animations and remaining action time. Menu-bar layout changes preserve its
   position wherever it fits; otherwise its path is constrained to the free
@@ -26,6 +54,34 @@ copia la sección de la versión que se publica a la release de GitHub.
   Windows alterna los originales verificados descargados una vez, incluso con
   Muelle cerrado. Apagarlo conserva la imagen visible; elegir un fondo fijo
   detiene la rotación. No se añaden consultas periódicas.
+
+- Un Dock que se queda congelado ahora se reemplaza: a los 20 segundos vuelve
+  la barra de tareas de Windows, como antes, y al minuto se cierra el Dock
+  congelado y se inicia uno nuevo. Un Dock congelado mantenía sus ventanas
+  encima y su gancho del ratón, que podía ralentizar el puntero. Un reemplazo
+  que se congela otra vez antes de 10 minutos se cierra sin reiniciarse, y un
+  Dock detenido en un depurador nunca se cierra.
+
+- Los clics o finales de animación descartados mientras el Dock estaba ocupado
+  se anotan en muelle.log con un recuento, no solo en una consola que la
+  versión publicada no tiene.
+
+- El ruso funciona en todas partes: elegir Русский en Ajustes ya no vuelve al
+  idioma de Windows, y el Dock, la barra superior y el tiempo están
+  traducidos. Con Windows en ruso se elige automáticamente. Una prueba
+  comprueba que el Dock conoce cada idioma que ofrece Ajustes.
+
+- El uso de IA ya no deja de actualizarse para siempre si su proceso auxiliar
+  se cuelga: se detiene a los 60 segundos y la siguiente actualización sigue.
+
+- Al iniciar, el Dock comprueba una sola vez, no dos, si cada app anclada
+  sigue instalada.
+
+- Ajustes anota en muelle.log los errores de los que se recupera sin avisar,
+  para que los informes de errores los incluyan.
+
+- La guía de firma de código que citan los flujos de publicación y WinGet
+  está ahora en el repositorio como CODE-SIGNING.md.
 
 - Alt+Tab oculta y pausa la mascota permanente; después retoma la misma pose,
   animaciones y tiempo restante. Los cambios de espacio de la barra conservan

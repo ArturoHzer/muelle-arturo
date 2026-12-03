@@ -64,8 +64,8 @@
   organization can be verified and its saved quota is at most 20 minutes old.
   A web-only sign-in is not read.
 - Separate Settings app with live changes and a configurable Genie animation.
-  Eight languages: English, Spanish, French, Simplified Chinese, Hindi, Arabic,
-  Bengali and Portuguese. Pick a language or follow Windows automatically.
+  Nine languages: English, Spanish, French, Simplified Chinese, Hindi, Arabic,
+  Bengali, Portuguese and Russian. Pick a language or follow Windows automatically.
 
 The Genie effect is **on by default** and can be turned off in Settings → Windows.
 While enabled, Muelle temporarily disables Windows window transitions for

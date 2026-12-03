@@ -92,7 +92,10 @@ fn main() -> Result<()> {
             Ok(autostart::set(Some(&exe.to_string_lossy()))?)
         }
         ["--autostart", "off"] => Ok(autostart::set(None)?),
-        [guard::FLAG, pid] => guard::run(pid.parse().context("pid no válido")?),
+        [guard::FLAG, pid] => guard::run(pid.parse().context("pid no válido")?, false),
+        [guard::FLAG, pid, recovery::RECOVERED_FLAG] => {
+            guard::run(pid.parse().context("pid no válido")?, true)
+        }
         ["--usage-worker"] => usage::worker_main(),
         [accessories::FLAG] => accessories::worker_main(None),
         [accessories::FLAG, visibility] => accessories::worker_main(Some(visibility)),
@@ -119,7 +122,7 @@ fn run_dock(recovered: bool) -> Result<()> {
         launch_delay_ms().map_or_else(|| "?".to_owned(), |ms| ms.to_string())
     ));
     // Keep the recovery channel alive through startup errors and final cleanup.
-    let _recovery_event = guard::spawn()?;
+    let _recovery_event = guard::spawn(recovered)?;
     let result = initialize_dock();
     if let Err(error) = &result {
         recovery::graphics_error(error);

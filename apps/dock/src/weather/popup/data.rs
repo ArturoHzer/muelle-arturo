@@ -82,6 +82,7 @@ impl Clock {
             Language::Es => "es",
             Language::Fr => "fr",
             Language::Pt => "pt",
+            Language::Ru => "ru",
             Language::Zh => "zh-Hans",
             Language::Hi => "hi",
             Language::Ar => "ar",
