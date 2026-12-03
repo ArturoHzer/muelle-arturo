@@ -42,7 +42,8 @@
 - Dock and menu bar visibility: always visible, automatic, or intelligent
   (hidden only while the active window reaches under them).
 - Appearance: follow Windows, or pick Light, Dark, Frosted glass, Clear or
-  Aurora; plus an offline wallpaper gallery.
+  Liquid Glass; plus a wallpaper gallery with optional automatic changes.
+  Previews are bundled; originals download once and Windows handles rotation offline.
 - An optional system monitor in the menu bar: CPU, memory and network speed.
 - A pixel-art mascot for moments worth it: AI plans, the battery, the network,
   the recycle bin and a daily hello. Santa is the default; Claude's crab, a cat,

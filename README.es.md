@@ -37,7 +37,8 @@ en desarrollo activo.
 - Visibilidad del dock y de la barra superior: siempre visibles, automática o
   inteligente (se ocultan solo mientras la ventana activa llega debajo).
 - Apariencia: seguir a Windows o elegir Claro, Oscuro, Cristal esmerilado,
-  Transparente o Aurora; además, una galería de fondos sin conexión.
+  Transparente o Liquid Glass; además, una galería con cambio automático opcional.
+  Las vistas previas vienen incluidas; Windows alterna los originales descargados sin conexión.
 - Monitor del sistema opcional en la barra superior: CPU, memoria y velocidad
   de red.
 - Una mascota en pixel art para los momentos que importan: planes de IA,

@@ -203,4 +203,13 @@ export const applyWallpaper = async (id: number) => {
   wallpaperRequest = undefined;
   wallpaperSelectionRequest = undefined;
 };
+
+export interface WallpaperSlideshow { enabled: boolean; intervalMinutes: number }
+export const loadWallpaperSlideshow = () => invoke<WallpaperSlideshow>("wallpaper_slideshow");
+export const setWallpaperSlideshow = async (enabled: boolean, intervalMinutes: number) => {
+  const state = await invoke<WallpaperSlideshow>("set_wallpaper_slideshow", { enabled, intervalMinutes });
+  wallpaperRequest = undefined;
+  wallpaperSelectionRequest = undefined;
+  return state;
+};
 export const installUpdate = () => invoke<void>("install_update");

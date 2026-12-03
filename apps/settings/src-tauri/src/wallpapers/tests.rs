@@ -6,9 +6,9 @@ use std::{
 
 use super::*;
 
-struct Directory(PathBuf);
+pub(super) struct Directory(pub(super) PathBuf);
 impl Directory {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         Self(env::temp_dir().join(format!(
             "muelle-wallpaper-test-{}-{}",
@@ -36,7 +36,7 @@ fn original(asset: &catalog::Wallpaper) -> Result<Vec<u8>, String> {
     )
     .map_err(|error| error.to_string())
 }
-fn fetch(asset: &catalog::Wallpaper, file: &mut fs::File) -> Result<(), String> {
+pub(super) fn fetch(asset: &catalog::Wallpaper, file: &mut fs::File) -> Result<(), String> {
     file.write_all(&original(asset)?)
         .map_err(|error| error.to_string())
 }

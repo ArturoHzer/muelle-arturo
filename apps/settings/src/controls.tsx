@@ -118,12 +118,13 @@ interface SelectProps<T extends string> {
   label: string;
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
+  disabled?: boolean;
 }
 
 /** Native popup and keyboard navigation, styled like the other Settings controls. */
-export function Select<T extends string>({ value, label, options, onChange }: SelectProps<T>) {
+export function Select<T extends string>({ value, label, options, onChange, disabled }: SelectProps<T>) {
   return <span className="select-wrap">
-    <select className="select-control" aria-label={label} value={value}
+    <select className="select-control" aria-label={label} value={value} disabled={disabled}
       onChange={(event) => onChange(event.target.value as T)}>
       {options.map((option) => <option key={option.value} value={option.value} dir="auto">{option.label}</option>)}
     </select>

@@ -50,7 +50,7 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
   const gallery = section === "gallery";
   const weather = section === "weather";
   const weatherCalls = [];
-  const wallpaperCalls = [], wallpaperPreviews = [], clockPicks = [], mascotPreviews = [];
+  const wallpaperCalls = [], wallpaperPreviews = [], slideshowCalls = [], clockPicks = [], mascotPreviews = [];
   const browser = {
     addEventListener(event, callback) { assert.ok(!listeners.has(event)); listeners.set(event, callback); },
     removeEventListener(event) { listeners.delete(event); },
@@ -96,6 +96,8 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
         case "wallpaper_preview": return galleryNative.preview?.() ?? null;
         case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
         case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
+        case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 60 };
+        case "set_wallpaper_slideshow": slideshowCalls.push({ ...args }); return galleryNative.setSlideshow?.(args) ?? { ...args };
         case "pick_clock_target": clockPicks.push({ ...args }); return galleryNative.clockTarget ?? null;
         case "default_config": return { ...base, autoHide: false, smartHide: true };
         case "set_config": calls.push({ ...args.patch }); mascotPreviews.push(args.previewMascot ?? false); return save(args.patch);
@@ -129,7 +131,7 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
   }
   function find(predicate) { const node = [...elements(render())].find(predicate); assert.ok(node); return node; }
   return {
-    calls, timers, render, themes: nativeWindow.themes, wallpaperCalls, wallpaperPreviews, clockPicks, mascotPreviews, weatherCalls,
+    calls, timers, render, themes: nativeWindow.themes, wallpaperCalls, wallpaperPreviews, slideshowCalls, clockPicks, mascotPreviews, weatherCalls,
     external(patch) { Object.assign(loaded, patch); },
     async focus() { listeners.get("focus")?.(); await settle(); },
     async weatherTarget() { settingsTarget = "weather"; nativeEvents.get("settings-navigation")?.(); await settle(); },
@@ -210,6 +212,107 @@ test("each section renders only its own controls, in every language and visibili
 });
 
 const wallpaperButtons = (view) => [...elements(view.body())].filter((node) => node.type === "button" && "data-wallpaper-id" in node.props);
+
+const rotationToggle = (view) => [...elements(view.body())].find((node) => node.props.label === texts.en.wallpaperAutomatic && typeof node.props.onChange === "function");
+
+test("gallery rotation reads Windows on entry and focus without starting timers or changing it", async () => {
+  let state = { enabled: true, intervalMinutes: 30 };
+  const view = fixture("gallery", {}, undefined, { slideshow: () => state });
+  assert.equal(rotationToggle(view).props.checked, undefined);
+  const cleanup = await view.mount();
+  assert.equal(rotationToggle(view).props.checked, true);
+  state = { enabled: false, intervalMinutes: 60 };
+  await view.focus();
+  assert.equal(rotationToggle(view).props.checked, false);
+  assert.deepEqual(view.slideshowCalls, []);
+  assert.deepEqual(view.wallpaperCalls, []);
+  assert.equal(view.timers.size, 0);
+  cleanup();
+});
+
+test("preparing rotation serializes rapid changes and only shows the confirmed system state", async () => {
+  let finish;
+  const view = fixture("gallery", {}, undefined, { setSlideshow: () => new Promise((resolve) => { finish = resolve; }) });
+  await view.mount();
+  view.change(texts.en.wallpaperAutomatic, true);
+  view.change(texts.en.wallpaperAutomatic, true);
+  await wallpaperButtons(view)[0].props.onClick();
+  assert.deepEqual(view.slideshowCalls, [{ enabled: true, intervalMinutes: 60 }]);
+  assert.deepEqual(view.wallpaperCalls, []);
+  assert.equal(rotationToggle(view).props.checked, false);
+  assert.equal(rotationToggle(view).props.disabled, true);
+  assert.ok(wallpaperButtons(view).every((button) => button.props.disabled));
+  finish({ enabled: true, intervalMinutes: 60 });
+  await settle();
+  assert.equal(rotationToggle(view).props.checked, true);
+  assert.equal(rotationToggle(view).props.disabled, false);
+  assert.equal(view.timers.size, 0);
+});
+
+test("rotation failure reads back Windows and offers retry without pretending it was enabled", async () => {
+  let fail = true;
+  const view = fixture("gallery", {}, undefined, { setSlideshow: () => {
+    if (fail) throw new Error("offline");
+    return { enabled: true, intervalMinutes: 60 };
+  } });
+  await view.mount();
+  view.change(texts.en.wallpaperAutomatic, true);
+  await settle();
+  assert.equal(rotationToggle(view).props.checked, false);
+  assert.equal(rotationToggle(view).props.disabled, false);
+  assert.ok(renderToStaticMarkup(view.body()).includes(texts.en.wallpaperSlideshowError));
+  fail = false;
+  view.change(texts.en.wallpaperAutomatic, true);
+  await settle();
+  assert.equal(rotationToggle(view).props.checked, true);
+});
+
+test("a manual gallery choice stops rotation and an interval change does not change the image", async () => {
+  let state = { enabled: true, intervalMinutes: 60 };
+  const view = fixture("gallery", {}, undefined, {
+    slideshow: () => state,
+    setSlideshow: (next) => state = next,
+    apply: () => { state = { enabled: false, intervalMinutes: 60 }; },
+  });
+  await view.mount();
+  view.change(texts.en.wallpaperInterval, "30");
+  await settle();
+  assert.deepEqual(view.slideshowCalls, [{ enabled: true, intervalMinutes: 30 }]);
+  assert.deepEqual(view.wallpaperCalls, []);
+  await wallpaperButtons(view)[2].props.onClick();
+  assert.deepEqual(view.wallpaperCalls, [{ id: 3 }]);
+  assert.equal(rotationToggle(view).props.checked, false);
+});
+
+test("an unavailable system read keeps rotation unknown and recovers with the retry button", async () => {
+  let fail = true;
+  const view = fixture("gallery", {}, undefined, { slideshow: () => {
+    if (fail) throw new Error("COM unavailable");
+    return { enabled: false, intervalMinutes: 30 };
+  } });
+  await view.mount();
+  assert.equal(rotationToggle(view).props.checked, undefined);
+  assert.ok(renderToStaticMarkup(view.body()).includes(texts.en.wallpaperSlideshowError));
+  fail = false;
+  view.button(texts.en.saveRetry);
+  await settle();
+  assert.equal(rotationToggle(view).props.checked, false);
+  assert.ok(!renderToStaticMarkup(view.body()).includes(texts.en.wallpaperSlideshowError));
+  assert.deepEqual(view.slideshowCalls, []);
+});
+
+test("a late rotation snapshot cannot override a newer manual wallpaper choice", async () => {
+  let finish;
+  let reads = 0;
+  const view = fixture("gallery", {}, undefined, { slideshow: () => ++reads === 1
+    ? new Promise((resolve) => { finish = resolve; })
+    : { enabled: false, intervalMinutes: 30 } });
+  await view.mount();
+  await wallpaperButtons(view)[2].props.onClick();
+  finish({ enabled: true, intervalMinutes: 60 });
+  await settle();
+  assert.equal(rotationToggle(view).props.checked, false);
+});
 
 test("the gallery bundles only offline previews and appears only inside Appearance", () => {
   for (const language of Object.keys(texts)) {

@@ -103,14 +103,16 @@ import { site } from "@/data/site";
     Gallery previews are bundled with Settings. Selecting a wallpaper downloads its full-size image from this
     project's GitHub repository, caches it locally and sets it as your Windows background. GitHub receives the
     requested image URL and normal request metadata, not a copy of your existing wallpaper or other files.
-    Opening the gallery does not download every full-size wallpaper. No gallery download occurs unless you select an image.
+    Opening the gallery does not download full-size images. Selecting an image downloads that original;
+    enabling automatic changes downloads and verifies the gallery once, then Windows rotates the cached images offline.
+    This option is off by default and continues when Muelle is closed. Turning it off keeps the current background.
   </p>
 
   <h2>During installation</h2>
   <p>
     The interactive installer shows a summary of these connections and a link to this policy. On a fresh installation,
     you can disable automatic update checks, AI usage and weather before Muelle starts. Weather needs a city or Windows location permission;
-    wallpaper downloads require selecting an image. Updates preserve your existing settings. Silent installations
+    wallpaper downloads require selecting an image or enabling automatic gallery changes. Updates preserve your existing settings. Silent installations
     preserve an existing configuration or use the normal defaults; administrators can preconfigure network features
     in <code>%APPDATA%\Muelle\config.json</code>.
   </p>
@@ -119,6 +121,7 @@ import { site } from "@/data/site";
   <ul>
     <li><code>%APPDATA%\Muelle\config.json</code>: your settings and the apps you pinned.</li>
     <li><code>%LOCALAPPDATA%\Muelle</code>: caches such as app icons, weather and downloaded wallpapers.</li>
+    <li><code>%LOCALAPPDATA%\Muelle Wallpapers</code>: verified images chosen for Windows' slideshow. These remain after uninstalling so your background keeps working.</li>
   </ul>
   <p>
     To show what is on screen (open windows, their icons, network and volume status, and whether an app is using the

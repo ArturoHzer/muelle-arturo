@@ -10,12 +10,22 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Appearance's wallpaper gallery offers an opt-in automatic rotation switch
+  and interval selector. Windows schedules changes even with Muelle closed,
+  using verified originals downloaded once. Disabling keeps the visible image;
+  selecting a still image stops rotation. No background polling is added.
+
 - Alt+Tab hides and pauses the persistent mascot, then resumes the same pose,
   animations and remaining action time. Menu-bar layout changes preserve its
   position wherever it fits; otherwise its path is constrained to the free
   space. With no room it waits hidden, without polling or a running action timer.
 
 ### Español
+
+- La galería de Apariencia incluye cambio automático opcional e intervalo.
+  Windows alterna los originales verificados descargados una vez, incluso con
+  Muelle cerrado. Apagarlo conserva la imagen visible; elegir un fondo fijo
+  detiene la rotación. No se añaden consultas periódicas.
 
 - Alt+Tab oculta y pausa la mascota permanente; después retoma la misma pose,
   animaciones y tiempo restante. Los cambios de espacio de la barra conservan

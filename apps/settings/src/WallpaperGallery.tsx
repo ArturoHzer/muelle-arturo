@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Card } from "./controls";
-import { applyWallpaper, loadWallpaperSelection } from "./config";
+import { Card, Row, SubRow, Select, Toggle } from "./controls";
+import { applyWallpaper, loadWallpaperSelection, loadWallpaperSlideshow, setWallpaperSlideshow, loadWallpaperPreview, type WallpaperSlideshow } from "./config";
 import { WALLPAPERS } from "./wallpaper-catalog";
 
 interface WallpaperTexts {
@@ -9,24 +9,45 @@ interface WallpaperTexts {
   wallpaperApplying: string;
   wallpaperApplyError: string;
   wallpaperNames: readonly string[];
+  wallpaperAutomatic: string;
+  wallpaperAutomaticHint: string;
+  wallpaperInterval: string;
+  wallpaperIntervalOptions: readonly string[];
+  wallpaperSlideshowPreparing: string;
+  wallpaperSlideshowError: string;
+  saveRetry: string;
 }
 
 export function WallpaperGallery({ texts, onApplied }: { texts: WallpaperTexts; onApplied: (preview: string) => void }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [pending, setPending] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  const [slideshow, setSlideshow] = useState<WallpaperSlideshow>();
+  const [changing, setChanging] = useState(false);
+  const [slideshowFailed, setSlideshowFailed] = useState(false);
   const busy = useRef(false);
   const revision = useRef(0);
   const mounted = useRef(true);
+  const reload = useRef<() => void>(() => {});
 
   useEffect(() => {
     let alive = true;
     mounted.current = true;
-    const current = revision.current;
-    loadWallpaperSelection().then((id) => {
-      if (alive && revision.current === current) setSelected(id);
-    }).catch(() => { /* An unavailable read must not prevent an explicit choice. */ });
-    return () => { alive = false; mounted.current = false; };
+    const refresh = () => {
+      if (busy.current) return;
+      const current = ++revision.current;
+      loadWallpaperSelection().then((id) => {
+        if (alive && revision.current === current) setSelected(id);
+      }).catch(() => { /* A failed selection read must not prevent a choice. */ });
+      loadWallpaperSlideshow().then((state) => {
+        if (alive && revision.current === current) { setSlideshow(state); setSlideshowFailed(false); }
+      }).catch(() => { if (alive && revision.current === current) { setSlideshow(undefined); setSlideshowFailed(true); } });
+    };
+    reload.current = refresh;
+    refresh();
+    // Read only on entry/focus, never poll or overwrite a change made in Windows.
+    window.addEventListener("focus", refresh);
+    return () => { alive = false; mounted.current = false; window.removeEventListener("focus", refresh); };
   }, []);
 
   const choose = async (id: number, preview: string) => {
@@ -39,6 +60,12 @@ export function WallpaperGallery({ texts, onApplied }: { texts: WallpaperTexts; 
       await applyWallpaper(id);
       onApplied(preview);
       if (mounted.current) setSelected(id);
+      try {
+        const state = await loadWallpaperSlideshow();
+        if (mounted.current) { setSlideshow(state); setSlideshowFailed(false); }
+      } catch {
+        if (mounted.current) { setSlideshow(undefined); setSlideshowFailed(true); }
+      }
     } catch {
       if (mounted.current) setFailed(true);
     } finally {
@@ -47,7 +74,50 @@ export function WallpaperGallery({ texts, onApplied }: { texts: WallpaperTexts; 
     }
   };
 
+  const changeSlideshow = async (enabled: boolean, minutes: number) => {
+    if (busy.current) return;
+    busy.current = true;
+    revision.current += 1;
+    setChanging(true);
+    setSlideshowFailed(false);
+    try {
+      const state = await setWallpaperSlideshow(enabled, minutes);
+      if (mounted.current) setSlideshow(state);
+      const selected = await loadWallpaperSelection();
+      if (mounted.current) setSelected(selected);
+      const preview = await loadWallpaperPreview();
+      if (mounted.current && preview) onApplied(preview);
+    } catch {
+      // A system call can partially succeed. Re-read rather than guessing state.
+      try {
+        const state = await loadWallpaperSlideshow();
+        if (mounted.current) setSlideshow(state);
+      } catch { if (mounted.current) setSlideshow(undefined); }
+      if (mounted.current) setSlideshowFailed(true);
+    } finally {
+      busy.current = false;
+      if (mounted.current) setChanging(false);
+    }
+  };
+
+  const intervals = [15, 30, 60, 360, 1440];
+  const minutes = slideshow?.intervalMinutes ?? 60;
+  const options = intervals.map((value, index) => ({ value: String(value), label: texts.wallpaperIntervalOptions[index] }));
+  if (!intervals.includes(minutes)) options.push({ value: String(minutes), label: `${minutes} min` });
+
   return <Card title={texts.wallpaperGalleryTitle}>
+    <Row label={texts.wallpaperAutomatic} hint={texts.wallpaperAutomaticHint}>
+      <Toggle label={texts.wallpaperAutomatic} checked={slideshow?.enabled} disabled={changing || pending !== null}
+        onChange={(enabled) => void changeSlideshow(enabled, intervals.includes(minutes) ? minutes : 60)} />
+    </Row>
+    <SubRow open={slideshow?.enabled ?? false} label={texts.wallpaperInterval}>
+      <Select label={texts.wallpaperInterval} value={String(minutes)} options={options}
+        disabled={changing || pending !== null} onChange={(value) => void changeSlideshow(true, Number(value))} />
+    </SubRow>
+    {changing || slideshowFailed ? <p className="wallpaper-status" role={slideshowFailed ? "alert" : "status"}>
+      {slideshowFailed ? texts.wallpaperSlideshowError : texts.wallpaperSlideshowPreparing}
+      {slideshowFailed ? <> <button type="button" className="push" onClick={() => reload.current()}>{texts.saveRetry}</button></> : null}
+    </p> : null}
     <div className="wallpaper-grid">
       {WALLPAPERS.map(({ id, preview, width, height }) => {
         const name = texts.wallpaperNames[id - 1];
@@ -55,7 +125,7 @@ export function WallpaperGallery({ texts, onApplied }: { texts: WallpaperTexts; 
           data-wallpaper-id={id} title={name}
           aria-label={texts.wallpaperApplyLabel.replace("{name}", name)}
           aria-pressed={selected === id} aria-busy={pending === id || undefined}
-          disabled={pending !== null} onClick={() => choose(id, preview)}>
+          disabled={pending !== null || changing} onClick={() => choose(id, preview)}>
           <span className="wallpaper-image">
             <img src={preview} width={width} height={height} loading="lazy" decoding="async" alt="" />
             {pending === id ? <span className="wallpaper-pending" aria-hidden="true" /> : null}
