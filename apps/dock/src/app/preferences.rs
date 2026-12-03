@@ -256,6 +256,14 @@ impl App {
     /// Windows offers no way to do the reverse (pin to the taskbar).
     pub(super) fn sync_taskbar_pins(&mut self) -> Result<()> {
         let pruned = self.prune_missing_apps();
+        self.apply_taskbar_pins(pruned)
+    }
+
+    /// `sync_taskbar_pins` for a caller that has just run
+    /// `prune_missing_apps` itself (startup), so each pinned app's existence
+    /// is checked once. `pruned` says whether that prune changed anything
+    /// still unsaved.
+    pub(super) fn apply_taskbar_pins(&mut self, pruned: bool) -> Result<()> {
         let Some(current) = taskbar_pins_if_readable() else {
             if pruned {
                 save_settings(&self.roster, &self.config);

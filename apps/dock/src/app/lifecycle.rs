@@ -324,7 +324,8 @@ pub fn run() -> Result<()> {
             save_settings(&app.roster, &app.config);
         }
         // Pins and unpins made on the Windows taskbar while Muelle was closed.
-        if let Err(error) = app.sync_taskbar_pins() {
+        // Already pruned just above: resolving every pin again is slow at sign-in.
+        if let Err(error) = app.apply_taskbar_pins(false) {
             eprintln!("muelle: apps fijadas de la barra de Windows: {error:#}");
         }
         muelle_shell::log::line("inicio: composición inicial del Dock");

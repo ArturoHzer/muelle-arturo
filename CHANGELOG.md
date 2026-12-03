@@ -10,12 +10,46 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Russian now works everywhere: choosing Русский in Settings no longer falls
+  back to the Windows language, and the Dock, menu bar and weather are
+  translated. Windows set to Russian selects it automatically. A test now
+  checks that every language Settings offers is known to the Dock.
+
+- AI usage no longer stops refreshing for good if its helper process hangs:
+  the helper is stopped after 60 seconds and the next refresh runs as usual.
+
+- At startup the Dock checks whether each pinned app still exists once
+  instead of twice.
+
+- Settings writes errors it recovers from quietly to muelle.log, so bug
+  reports include them.
+
+- The code-signing guide referenced by the release and WinGet workflows is
+  now in the repository as CODE-SIGNING.md.
+
 - Alt+Tab hides and pauses the persistent mascot, then resumes the same pose,
   animations and remaining action time. Menu-bar layout changes preserve its
   position wherever it fits; otherwise its path is constrained to the free
   space. With no room it waits hidden, without polling or a running action timer.
 
 ### Español
+
+- El ruso funciona en todas partes: elegir Русский en Ajustes ya no vuelve al
+  idioma de Windows, y el Dock, la barra superior y el tiempo están
+  traducidos. Con Windows en ruso se elige automáticamente. Una prueba
+  comprueba que el Dock conoce cada idioma que ofrece Ajustes.
+
+- El uso de IA ya no deja de actualizarse para siempre si su proceso auxiliar
+  se cuelga: se detiene a los 60 segundos y la siguiente actualización sigue.
+
+- Al iniciar, el Dock comprueba una sola vez, no dos, si cada app anclada
+  sigue instalada.
+
+- Ajustes anota en muelle.log los errores de los que se recupera sin avisar,
+  para que los informes de errores los incluyan.
+
+- La guía de firma de código que citan los flujos de publicación y WinGet
+  está ahora en el repositorio como CODE-SIGNING.md.
 
 - Alt+Tab oculta y pausa la mascota permanente; después retoma la misma pose,
   animaciones y tiempo restante. Los cambios de espacio de la barra conservan
