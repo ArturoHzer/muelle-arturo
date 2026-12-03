@@ -6,7 +6,7 @@ use windows::Win32::UI::Shell::{
     IShellItemArray, SHCreateShellItemArrayFromIDLists, SHParseDisplayName, SIGDN_FILESYSPATH,
 };
 
-const DEFAULT_MINUTES: u32 = 10;
+const DEFAULT_MINUTES: u32 = 4;
 const INTERVALS: [u32; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /// These become Windows' background source. Keep them outside disposable app
@@ -22,6 +22,12 @@ pub(super) fn gallery_dir() -> Result<PathBuf, String> {
 pub struct Slideshow {
     pub enabled: bool,
     pub interval_minutes: u32,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Progress {
+    completed: usize,
+    total: usize,
 }
 
 fn interval(minutes: u32) -> Result<u32, String> {
@@ -130,13 +136,53 @@ fn prepare(
     root: &Path,
     mut fetch: impl FnMut(&catalog::Wallpaper, &mut std::fs::File) -> Result<(), String>,
     activate: impl FnOnce(&[PathBuf]) -> Result<(), String>,
+    mut progress: impl FnMut(Progress),
 ) -> Result<(), String> {
-    let paths: Result<Vec<_>, _> = catalog::all()?
-        .iter()
-        .map(|asset| cache::materialize(asset, root, |asset, file| fetch(asset, file)))
-        .collect();
+    let assets = catalog::all()?;
+    let mut paths = Vec::with_capacity(assets.len());
+    for asset in assets {
+        paths.push(
+            cache::materialize(asset, root, |asset, file| fetch(asset, file))
+                .map_err(|error| format!("Preparing wallpaper {}: {error}", asset.id))?,
+        );
+        progress(Progress {
+            completed: paths.len(),
+            total: assets.len(),
+        });
+    }
     // No desktop writes until every image is verified and available offline.
-    activate(&paths?)
+    activate(&paths).map_err(|error| format!("Activating Windows slideshow: {error}"))
+}
+
+fn confirmed(
+    enabled: bool,
+    minutes: u32,
+    mut read: impl FnMut() -> Result<Slideshow, String>,
+    mut wait: impl FnMut(std::time::Duration),
+) -> Result<Slideshow, String> {
+    // Only during an explicit change. Allow the shell to settle without an
+    // idle poller, repeating writes, or reporting an optimistic UI state.
+    let mut last = String::new();
+    for delay in [0, 50, 100, 200, 400, 800] {
+        if delay != 0 {
+            wait(std::time::Duration::from_millis(delay));
+        }
+        match read() {
+            Ok(state)
+                if state.enabled == enabled && (!enabled || state.interval_minutes == minutes) =>
+            {
+                return Ok(state);
+            }
+            Ok(state) => {
+                last = format!(
+                    "observed enabled={}, interval={} min",
+                    state.enabled, state.interval_minutes
+                )
+            }
+            Err(error) => last = error,
+        }
+    }
+    Err(format!("Verifying Windows slideshow: {last}"))
 }
 
 fn start(desktop: &IDesktopWallpaper, paths: &[PathBuf], tick: u32) -> Result<(), String> {
@@ -191,6 +237,7 @@ fn freeze(
 pub async fn set_wallpaper_slideshow(
     enabled: bool,
     interval_minutes: u32,
+    progress: tauri::ipc::Channel<Progress>,
 ) -> Result<Slideshow, String> {
     let tick = if enabled {
         interval(interval_minutes)?
@@ -220,6 +267,9 @@ pub async fn set_wallpaper_slideshow(
                         cache::download_with(client, asset, file)
                     },
                     |paths| start(desktop, paths, tick),
+                    |state| {
+                        let _ = progress.send(state);
+                    },
                 )?;
             } else if enabled {
                 let mut options = DESKTOP_SLIDESHOW_OPTIONS::default();
@@ -231,16 +281,19 @@ pub async fn set_wallpaper_slideshow(
             } else if before.enabled {
                 freeze(desktop, set_static)?;
             }
-            let after = snapshot(desktop, &root)?;
-            if after.enabled != enabled {
-                return Err("Windows did not apply the requested slideshow state".into());
-            }
+            let after = confirmed(
+                enabled,
+                interval_minutes,
+                || snapshot(desktop, &root),
+                std::thread::sleep,
+            )?;
             muelle_shell::dock_link::notify_wallpaper_changed();
             Ok(after)
         })
     })
     .await
     .map_err(|error| error.to_string())?
+    .inspect_err(|error| muelle_shell::log::line(&format!("wallpaper slideshow: {error}")))
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type Language =
   | "auto"
@@ -210,9 +210,12 @@ export const applyWallpaper = async (id: number) => {
 };
 
 export interface WallpaperSlideshow { enabled: boolean; intervalMinutes: number }
+export interface WallpaperProgress { completed: number; total: number }
 export const loadWallpaperSlideshow = () => invoke<WallpaperSlideshow>("wallpaper_slideshow");
-export const setWallpaperSlideshow = async (enabled: boolean, intervalMinutes: number) => {
-  const state = await invoke<WallpaperSlideshow>("set_wallpaper_slideshow", { enabled, intervalMinutes });
+export const setWallpaperSlideshow = async (enabled: boolean, intervalMinutes: number, onProgress?: (progress: WallpaperProgress) => void) => {
+  const progress = new Channel<WallpaperProgress>();
+  if (onProgress) progress.onmessage = onProgress;
+  const state = await invoke<WallpaperSlideshow>("set_wallpaper_slideshow", { enabled, intervalMinutes, progress });
   wallpaperRequest = undefined;
   wallpaperSelectionRequest = undefined;
   return state;

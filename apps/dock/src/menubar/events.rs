@@ -22,14 +22,15 @@ use crate::{
     appearance, bluetooth,
     gfx::Gfx,
     mascot,
-    media::{self, Control as MediaControl},
+    media::{self, Control as MediaControl, Track},
     strings, tray,
     usage::{self, ActiveProviders, Monitor as UsageMonitor, Snapshot},
 };
 
 use super::{
     Action, CLOCK_TIMER, HEIGHT, Island, IslandAction, Look, MONITOR_EVERY_MS, MONITOR_FIRST_MS,
-    MONITOR_TIMER, MenuBar, NETWORK_TIMER, OFFLINE_GRACE, Status, accessory_readings,
+    MONITOR_TIMER, MenuBar, NETWORK_TIMER, OFFLINE_GRACE, Status, TRACK_GAP, TRACK_GAP_TIMER,
+    accessory_readings,
     controls::same_volume_indicator,
     island::{available_panel, toggle_panel, usage_moment},
 };
@@ -368,7 +369,7 @@ impl MenuBar {
         } else {
             ActiveProviders::default()
         };
-        let track = self.media.as_ref().and_then(media::Watch::snapshot);
+        let track = self.current_track();
         self.panel = available_panel(
             self.panel,
             track.is_some(),
@@ -506,7 +507,7 @@ impl MenuBar {
         let Some(mut look) = self.look.clone() else {
             return self.refresh(gfx);
         };
-        let track = self.media.as_ref().and_then(media::Watch::snapshot);
+        let track = self.current_track();
         let timeline_only = look
             .track
             .as_ref()
@@ -527,6 +528,39 @@ impl MenuBar {
         );
         look.panel = self.panel;
         self.apply_look(gfx, look)
+    }
+
+    /// The player's track, or the bar's last one while the player is between
+    /// tracks for at most `TRACK_GAP`.
+    fn current_track(&mut self) -> Option<Track> {
+        let track = self.media.as_ref().and_then(media::Watch::snapshot);
+        let last = self.look.as_ref().and_then(|look| look.track.clone());
+        if track.is_none()
+            && self.media.is_some()
+            && let Some(last) = last
+        {
+            let since = *self.track_gone_since.get_or_insert_with(Instant::now);
+            if let Some(left) = track_gap_left(since.elapsed()) {
+                // Reads the player again when the gap would end.
+                // SAFETY: A timer on our own window; replaces a pending one.
+                unsafe {
+                    SetTimer(
+                        Some(self.hwnd),
+                        TRACK_GAP_TIMER,
+                        left.as_millis() as u32 + 1,
+                        None,
+                    );
+                }
+                return Some(last);
+            }
+        }
+        if self.track_gone_since.take().is_some() {
+            // SAFETY: A timer on our own window.
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd), TRACK_GAP_TIMER);
+            }
+        }
+        track
     }
 
     pub(super) fn apply_look(&mut self, gfx: &Gfx, mut look: Look) -> Result<()> {
@@ -706,4 +740,12 @@ impl MenuBar {
             );
         self.cue = Some((act, x));
     }
+}
+
+/// How much longer a track its player no longer reports stays shown, after
+/// `gone_for` without one; `None` once the gap has lasted `TRACK_GAP`.
+pub(super) fn track_gap_left(gone_for: Duration) -> Option<Duration> {
+    TRACK_GAP
+        .checked_sub(gone_for)
+        .filter(|left| !left.is_zero())
 }

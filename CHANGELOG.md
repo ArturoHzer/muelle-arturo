@@ -10,10 +10,30 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Claude's usage now shows with only Claude Desktop signed in (issue #101).
+  Current Desktop versions write their log to `%LOCALAPPDATA%\Claude\logs`,
+  outside their data folder, so the reader never found the account and showed
+  `—`. Claude Code and Desktop remain one Claude indicator: Code's reading
+  first, Desktop's recent local reading otherwise.
+
+- Hovering a window's preview briefly shows a live, full-size stand-in at its
+  screen position, including minimized windows. Leaving the card, Escape or a
+  selection removes it. DWM maintains the content; the original window keeps
+  its focus, placement and minimized state, with no capture loop or extra timer.
+
+- Next and Previous on a YouTube or browser video keep the music popup open.
+  The browser drops its media session for a second or two while the next
+  video loads; the menu bar now keeps showing the last track for up to
+  4 seconds instead of closing the popup and emptying the bar.
+
 - Appearance's wallpaper gallery offers an opt-in automatic rotation switch
   and a 1–10 minute interval selector. Windows schedules changes even with Muelle closed,
   using verified originals downloaded once. Disabling keeps the visible image;
   selecting a still image stops rotation. No background polling is added.
+  Preparation now reports verified-image progress; retry resumes the failed
+  operation from cache. Preview-read failures no longer misreport activation,
+  and Windows state verification tolerates a brief transition. New timing
+  defaults to 4 minutes; existing Windows preferences are preserved.
 
 - A Dock that stays frozen is now replaced: after about 20 seconds the
   Windows taskbar comes back as before, and after about a minute the frozen
@@ -50,10 +70,33 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- El uso de Claude ya se muestra con solo Claude Desktop (issue #101). Las
+  versiones actuales de Desktop escriben su registro en
+  `%LOCALAPPDATA%\Claude\logs`, fuera de su carpeta de datos, y el lector no
+  encontraba la cuenta y mostraba `—`. Claude Code y Desktop siguen siendo un
+  solo indicador de Claude: primero la lectura de Code y, si no hay, la lectura
+  local reciente de Desktop.
+
+- Al pasar por una miniatura se muestra brevemente la ventana a tamaño real,
+  también si está minimizada. Salir, pulsar Escape o seleccionar la retira.
+  DWM mantiene el contenido; la ventana original conserva su foco, posición
+  y estado, sin capturas periódicas ni temporizadores adicionales.
+
+- Siguiente y Anterior en un vídeo de YouTube o del navegador ya no cierran
+  la ventana de música. El navegador cierra su sesión multimedia uno o dos
+  segundos mientras carga el siguiente vídeo; la barra superior ahora sigue
+  mostrando la última canción hasta 4 segundos en vez de cerrar la ventana y
+  vaciarse.
+
 - La galería de Apariencia incluye cambio automático opcional cada 1–10 minutos.
   Windows alterna los originales verificados descargados una vez, incluso con
   Muelle cerrado. Apagarlo conserva la imagen visible; elegir un fondo fijo
   detiene la rotación. No se añaden consultas periódicas.
+  La preparación muestra el progreso de imágenes verificadas y Reintentar
+  reanuda la operación desde la caché. Un fallo al leer la previsualización ya
+  no se confunde con un fallo de activación; la comprobación de Windows admite
+  una transición breve. El intervalo predeterminado es de 4 minutos; se conserva
+  el intervalo que el usuario ya haya elegido en Windows.
 
 - Un Dock que se queda congelado ahora se reemplaza: a los 20 segundos vuelve
   la barra de tareas de Windows, como antes, y al minuto se cierra el Dock

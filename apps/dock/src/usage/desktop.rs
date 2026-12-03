@@ -90,8 +90,8 @@ fn log_field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     uuid(value).then_some(value)
 }
 
-fn initialized(root: &Path, account: &str) -> Option<(LocalAccount, SystemTime)> {
-    let mut file = File::open(root.join("logs/main.log")).ok()?;
+fn initialized(log: &Path, account: &str) -> Option<(LocalAccount, SystemTime)> {
+    let mut file = File::open(log).ok()?;
     let size = file.metadata().ok()?.len();
     let offset = size.saturating_sub(LOG_LIMIT);
     file.seek(SeekFrom::Start(offset)).ok()?;
@@ -226,20 +226,36 @@ fn directories(parent: &Path) -> Option<Vec<PathBuf>> {
     Some(result)
 }
 
-fn roots(roaming: Option<&Path>, local: Option<&Path>) -> Option<Vec<PathBuf>> {
+/// Each installation's data folder and the log that names its account.
+fn roots(roaming: Option<&Path>, local: Option<&Path>) -> Option<Vec<(PathBuf, PathBuf)>> {
+    let own_log = |root: PathBuf| {
+        let log = root.join("logs/main.log");
+        (root, log)
+    };
     let mut roots = Vec::new();
     if let Some(local) = local.filter(|path| path.is_absolute()) {
         let moved = local.join("Claude-Data");
-        roots.extend(directories(&moved)?);
+        // Since the move to Claude-Data, Desktop writes its log to
+        // %LOCALAPPDATA%\Claude\logs, outside the data folder.
+        let shared_log = local.join("Claude/logs/main.log");
+        for root in directories(&moved)? {
+            let (root, log) = own_log(root);
+            let log = if log.exists() {
+                log
+            } else {
+                shared_log.clone()
+            };
+            roots.push((root, log));
+        }
         for package in directories(&local.join("Packages"))? {
             // A migrated package must never resurrect the abandoned old copy.
             if !moved.join(package.file_name()?).exists() {
-                roots.push(package.join("LocalCache/Roaming/Claude"));
+                roots.push(own_log(package.join("LocalCache/Roaming/Claude")));
             }
         }
     }
     if let Some(roaming) = roaming.filter(|path| path.is_absolute()) {
-        roots.push(roaming.join("Claude"));
+        roots.push(own_log(roaming.join("Claude")));
     }
     (roots.len() <= 16).then_some(roots)
 }
@@ -264,7 +280,7 @@ pub(super) fn read(
     };
     let mut result: Option<ProviderUsage> = None;
     let mut seen: Option<LocalAccount> = None;
-    for root in roots(roaming, local)? {
+    for (root, log_path) in roots(roaming, local)? {
         let config_path = root.join("config.json");
         if !config_path.try_exists().ok()? {
             continue;
@@ -279,9 +295,8 @@ pub(super) fn read(
         if !uuid(&config.account) {
             return None;
         }
-        let log_path = root.join("logs/main.log");
         let log_revision = revision(&log_path)?;
-        let (identity, since) = initialized(&root, &config.account)?;
+        let (identity, since) = initialized(&log_path, &config.account)?;
         if expected
             .as_ref()
             .is_some_and(|expected| expected != &identity)

@@ -105,6 +105,11 @@ const MONITOR_COLUMN_GAP: f32 = 8.0;
 /// drops (Wi-Fi roaming, a router restarting) say nothing.
 const NETWORK_TIMER: usize = 7;
 const OFFLINE_GRACE: Duration = Duration::from_secs(8);
+/// A player between tracks (YouTube loading the next video, a browser tab
+/// navigating) drops its media session for a second or two. The last track
+/// stays shown that long, so Next and Previous keep the music popup open.
+const TRACK_GAP_TIMER: usize = 8;
+const TRACK_GAP: Duration = Duration::from_secs(4);
 const ACCESSORIES_CHANGED: u32 = WM_APP + 30;
 
 const CLOCK_TIMER: usize = 1;
@@ -583,6 +588,9 @@ pub struct MenuBar {
     offline_since: Option<Instant>,
     offline_told: bool,
     media: Option<media::Watch>,
+    /// Since when the player has shown no track while the bar still shows
+    /// its last one (see `TRACK_GAP`).
+    track_gone_since: Option<Instant>,
     /// "Show what is playing": off, nothing listens to media sessions.
     media_enabled: bool,
     cover: Option<(

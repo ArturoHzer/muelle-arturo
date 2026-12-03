@@ -56,8 +56,11 @@ impl Fixture {
         )?)
     }
     fn log(&self, account: &str, org: &str) -> anyhow::Result<()> {
+        self.log_at(&self.root.join("logs/main.log"), account, org)
+    }
+    fn log_at(&self, path: &Path, account: &str, org: &str) -> anyhow::Result<()> {
         let time: chrono::DateTime<Local> = (self.now - Duration::from_secs(3600)).into();
-        self.write(&self.root.join("logs/main.log"), format!("[{}] [info] [LocalSessionManager] Initialization succeeded — accountId={account}, orgId={org}\n", time.format("%Y-%m-%d %H:%M:%S")))
+        self.write(path, format!("[{}] [info] [LocalSessionManager] Initialization succeeded — accountId={account}, orgId={org}\n", time.format("%Y-%m-%d %H:%M:%S")))
     }
     fn history(&self, org: &str, at: SystemTime, usage: Value) -> anyhow::Result<Value> {
         Ok(
@@ -258,6 +261,30 @@ fn msix_and_migrated_roots_do_not_resurrect_old_installations() -> anyhow::Resul
         fixture.read().is_none(),
         "never revive the superseded package"
     );
+    Ok(())
+}
+
+#[test]
+fn migrated_desktop_reads_its_log_outside_the_data_folder() -> anyhow::Result<()> {
+    // Desktop 18.x keeps its data in Claude-Data but writes main.log to
+    // %LOCALAPPDATA%\Claude\logs; the data folder has no logs directory.
+    let mut fixture = Fixture::new()?;
+    fs::rename(
+        fixture.root.join("config.json"),
+        fixture.root.join("unused-config.json"),
+    )?;
+    fixture.root = fixture.base.join("local/Claude-Data/Claude_test");
+    fixture.install(ACCOUNT, ORG)?;
+    let shared = fixture.base.join("local/Claude/logs/main.log");
+    fs::remove_dir_all(fixture.root.join("logs"))?;
+    fixture.log_at(&shared, ACCOUNT, ORG)?;
+    let quota = fixture
+        .read()
+        .ok_or_else(|| anyhow::anyhow!("Desktop log outside its data folder"))?;
+    assert_eq!(quota.windows[1].used_percent, 93);
+    // The same identity checks apply to that log.
+    fixture.log_at(&shared, OTHER, ORG)?;
+    assert!(fixture.read().is_none());
     Ok(())
 }
 

@@ -1,6 +1,8 @@
 //! Hover-only window picker. DWM owns the live previews; the dock draws cards
 //! and titles without capturing or retaining the contents of other windows.
 
+mod peek;
+
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -249,6 +251,8 @@ pub struct MultiWindowView {
     close_pressed: Option<usize>,
     mouse_was_down: bool,
     foreground: isize,
+    peek_dwell: peek::Dwell,
+    peek: Option<peek::Preview>,
     /// The card lit when the opened view was last drawn. Once open, only that
     /// changes what it shows, so a tick that finds it the same touches
     /// nothing: no composition batch and no DWM work while the view rests.
@@ -328,6 +332,8 @@ impl MultiWindowView {
             close_pressed: None,
             mouse_was_down: false,
             foreground: tracker::foreground_window(),
+            peek_dwell: peek::Dwell::default(),
+            peek: None,
         };
         // Match the dock's native backdrop setup. Older Windows versions can
         // reject the attribute; their theme already supplies an opaque tint.
@@ -382,6 +388,7 @@ impl MultiWindowView {
     }
 
     fn rebuild(&mut self, gfx: &Gfx) -> Result<()> {
+        self.clear_peek();
         // A page or window-list change invalidates card indices. A release
         // after that change must not activate/close a different session.
         self.pressed = None;
@@ -631,18 +638,62 @@ impl MultiWindowView {
     }
 
     /// Returns false after Escape, an outside click, or leaving the view/icon bridge.
-    pub fn tick(&mut self) -> Result<bool> {
+    pub fn tick(&mut self, remembered: &std::collections::HashMap<isize, RECT>) -> Result<bool> {
         let foreground = tracker::foreground_window();
         let mut point = POINT::default();
         // SAFETY: Read-only pointer/key state queries; no global input hook.
         let (escape, mouse_down) = unsafe {
-            GetCursorPos(&mut point)?;
+            if let Err(error) = GetCursorPos(&mut point) {
+                self.clear_peek();
+                return Err(error.into());
+            }
             (
                 GetAsyncKeyState(i32::from(VK_ESCAPE.0)) < 0,
                 app::primary_button_down(),
             )
         };
-        self.tick_at(point, foreground, escape, mouse_down, Instant::now())
+        let now = Instant::now();
+        match self.tick_at(point, foreground, escape, mouse_down, now) {
+            Ok(true) => {}
+            result => {
+                self.clear_peek();
+                return result;
+            }
+        }
+        self.sync_peek_at(point, now, remembered);
+        Ok(true)
+    }
+
+    fn clear_peek(&mut self) {
+        self.peek = None;
+        self.peek_dwell = peek::Dwell::default();
+    }
+
+    fn sync_peek_at(
+        &mut self,
+        point: POINT,
+        now: Instant,
+        remembered: &std::collections::HashMap<isize, RECT>,
+    ) {
+        let local = POINT {
+            x: point.x - self.layout.bounds.left,
+            y: point.y - self.layout.bounds.top,
+        };
+        let settled = !self.animated || self.opened.elapsed().as_secs_f32() >= OPEN_SECONDS;
+        let target =
+            (settled && !self.mouse_was_down && self.layout.hit_close(local, self.scale).is_none())
+                .then(|| self.layout.hit(local))
+                .flatten()
+                .and_then(|index| self.windows.get(self.page + index).copied());
+        if self.peek_dwell.target(target, now) {
+            self.peek = None;
+        }
+        if let Some(source) = self.peek_dwell.due(now) {
+            // This optional visual must not close the picker on unsupported or
+            // protected windows. A failed source is retried only after re-entry.
+            self.peek =
+                peek::Preview::show(source, self.hwnd, remembered.get(&source).copied()).ok();
+        }
     }
 
     fn tick_at(
@@ -654,19 +705,25 @@ impl MultiWindowView {
         now: Instant,
     ) -> Result<bool> {
         if foreground != self.foreground {
+            self.clear_peek();
             return Ok(false);
         }
         let inside = self.layout.keeps_open(self.anchor, point);
         if escape || (mouse_down && !self.mouse_was_down && !inside) {
+            self.clear_peek();
             return Ok(false);
         }
         self.mouse_was_down = mouse_down;
         if inside {
             self.left_at = None;
         } else if now.saturating_duration_since(*self.left_at.get_or_insert(now)) >= LEAVE_DELAY {
+            self.clear_peek();
             return Ok(false);
         }
-        self.update()?;
+        self.update_at(POINT {
+            x: point.x - self.layout.bounds.left,
+            y: point.y - self.layout.bounds.top,
+        })?;
         Ok(true)
     }
 
@@ -676,6 +733,7 @@ impl MultiWindowView {
     }
 
     fn press_at(&mut self, point: POINT) {
+        self.clear_peek();
         // Do not select a card while it is still moving past another card.
         if !self.animated || self.opened.elapsed().as_secs_f32() >= OPEN_SECONDS {
             if let Some(index) = self.layout.hit_close(point, self.scale) {
@@ -714,12 +772,14 @@ impl MultiWindowView {
     }
 
     pub fn middle_click(&mut self) -> Result<Option<isize>> {
+        self.clear_peek();
         let point = self.local_cursor()?;
         let hit = self.layout.hit(point);
         Ok(hit.and_then(|index| self.windows.get(self.page + index).copied()))
     }
 
     pub fn sync_windows(&mut self, gfx: &Gfx, windows: Vec<isize>) -> Result<bool> {
+        self.clear_peek();
         self.windows = windows;
         if self.windows.is_empty() {
             return Ok(false);
@@ -777,6 +837,7 @@ impl MultiWindowView {
 
 impl Drop for MultiWindowView {
     fn drop(&mut self) {
+        self.clear_peek();
         // Release DWM relationships and composition target before the HWND.
         self.thumbnails.sync(&[]);
         self.target = None;

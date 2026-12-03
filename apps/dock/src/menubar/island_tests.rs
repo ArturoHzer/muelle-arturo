@@ -2026,3 +2026,18 @@ fn compact_usage_rings_require_a_measured_quota_including_real_zero() -> Result<
     }
     Ok(())
 }
+
+#[test]
+fn a_track_between_videos_stays_shown_only_for_the_gap() {
+    use super::{TRACK_GAP, events::track_gap_left};
+    // Just gone: shown for the whole gap.
+    assert_eq!(track_gap_left(Duration::ZERO), Some(TRACK_GAP));
+    // YouTube took about 2.5 s between videos.
+    assert_eq!(
+        track_gap_left(Duration::from_millis(2_500)),
+        Some(TRACK_GAP - Duration::from_millis(2_500))
+    );
+    // A player that is really gone stops being shown.
+    assert_eq!(track_gap_left(TRACK_GAP), None);
+    assert_eq!(track_gap_left(TRACK_GAP * 2), None);
+}

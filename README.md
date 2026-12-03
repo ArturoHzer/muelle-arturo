@@ -28,6 +28,7 @@
 - Group pinned apps into a single dock icon: drop one app onto another, click
   the group to fan its apps out, and drag one out of the fan to take it back.
 - Hover over an app with multiple windows to show live, titled previews;
+  hover a preview to inspect the window at full size without activating it;
   click a preview to switch to that window. Scroll over the previews for more
   windows, or press Escape to dismiss it.
 - Minimized windows fold into their app's icon with the Genie effect; turn on

@@ -118,6 +118,19 @@ impl IDesktopWallpaper_Impl for Desktop_Impl {
 }
 
 #[test]
+fn fresh_windows_timing_defaults_to_four_minutes_but_existing_preferences_are_preserved()
+-> Result<(), String> {
+    let _apartment = Apartment::new()?;
+    let root = Directory::new();
+    let state = Rc::new(RefCell::new(State::default()));
+    let desktop: IDesktopWallpaper = Desktop(state.clone()).into();
+    assert_eq!(snapshot(&desktop, &root.0)?.interval_minutes, 4);
+    state.borrow_mut().tick = 180_000;
+    assert_eq!(snapshot(&desktop, &root.0)?.interval_minutes, 3);
+    Ok(())
+}
+
+#[test]
 fn native_activation_preserves_previous_timing_on_rejection_and_freezes_each_screen()
 -> Result<(), String> {
     let _apartment = Apartment::new()?;

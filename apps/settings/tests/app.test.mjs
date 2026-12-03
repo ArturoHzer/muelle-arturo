@@ -81,7 +81,7 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
       return () => nativeEvents.delete(event);
     } },
     "@tauri-apps/api/window": { getCurrentWindow: () => nativeWindow },
-    "@tauri-apps/api/core": { invoke: async (command, args) => {
+    "@tauri-apps/api/core": { Channel: class { onmessage = () => {}; }, invoke: async (command, args) => {
       switch (command) {
         case "search_weather_cities": weatherCalls.push({ search: args.query, language: args.language }); return galleryNative.searchCities?.(args.query);
         case "locate_weather": weatherCalls.push("locate"); return galleryNative.locateWeather?.();
@@ -96,8 +96,12 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
         case "wallpaper_preview": return galleryNative.preview?.() ?? null;
         case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
         case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
-        case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 10 };
-        case "set_wallpaper_slideshow": slideshowCalls.push({ ...args }); return galleryNative.setSlideshow?.(args) ?? { ...args };
+        case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 4 };
+        case "set_wallpaper_slideshow": {
+          const { progress, ...request } = args;
+          slideshowCalls.push(request);
+          return galleryNative.setSlideshow?.(request, (value) => progress.onmessage(value)) ?? { ...request };
+        }
         case "pick_clock_target": clockPicks.push({ ...args }); return galleryNative.clockTarget ?? null;
         case "default_config": return { ...base, autoHide: false, smartHide: true };
         case "set_config": calls.push({ ...args.patch }); mascotPreviews.push(args.previewMascot ?? false); return save(args.patch);
@@ -253,12 +257,12 @@ test("preparing rotation serializes rapid changes and only shows the confirmed s
   view.change(texts.en.wallpaperAutomatic, true);
   view.change(texts.en.wallpaperAutomatic, true);
   await wallpaperButtons(view)[0].props.onClick();
-  assert.deepEqual(view.slideshowCalls, [{ enabled: true, intervalMinutes: 10 }]);
+  assert.deepEqual(view.slideshowCalls, [{ enabled: true, intervalMinutes: 4 }]);
   assert.deepEqual(view.wallpaperCalls, []);
   assert.equal(rotationToggle(view).props.checked, false);
   assert.equal(rotationToggle(view).props.disabled, true);
   assert.ok(wallpaperButtons(view).every((button) => button.props.disabled));
-  finish({ enabled: true, intervalMinutes: 10 });
+  finish({ enabled: true, intervalMinutes: 4 });
   await settle();
   assert.equal(rotationToggle(view).props.checked, true);
   assert.equal(rotationToggle(view).props.disabled, false);
@@ -269,7 +273,7 @@ test("rotation failure reads back Windows and offers retry without pretending it
   let fail = true;
   const view = fixture("gallery", {}, undefined, { setSlideshow: () => {
     if (fail) throw new Error("offline");
-    return { enabled: true, intervalMinutes: 10 };
+    return { enabled: true, intervalMinutes: 4 };
   } });
   await view.mount();
   view.change(texts.en.wallpaperAutomatic, true);
@@ -278,9 +282,53 @@ test("rotation failure reads back Windows and offers retry without pretending it
   assert.equal(rotationToggle(view).props.disabled, false);
   assert.ok(renderToStaticMarkup(view.body()).includes(texts.en.wallpaperSlideshowError));
   fail = false;
+  view.button(texts.en.saveRetry);
+  await settle();
+  assert.equal(rotationToggle(view).props.checked, true);
+  assert.equal(view.slideshowCalls.length, 2, "retry must repeat the failed operation");
+});
+
+test("a confirmed slideshow remains enabled when its auxiliary selection read fails", async () => {
+  const view = fixture("gallery", {}, undefined, {
+    selection: () => { throw new Error("selection unavailable during transition"); },
+  });
+  await view.mount();
   view.change(texts.en.wallpaperAutomatic, true);
   await settle();
   assert.equal(rotationToggle(view).props.checked, true);
+  assert.ok(!renderToStaticMarkup(view.body()).includes(texts.en.wallpaperSlideshowError));
+});
+
+test("a failed command recovered by native readback shows the actual state without a false error", async () => {
+  let state = { enabled: false, intervalMinutes: 10 };
+  const view = fixture("gallery", {}, undefined, {
+    slideshow: () => state,
+    setSlideshow: () => { state = { enabled: true, intervalMinutes: 10 }; throw new Error("late verification"); },
+  });
+  await view.mount();
+  view.change(texts.en.wallpaperAutomatic, true);
+  await settle();
+  assert.equal(rotationToggle(view).props.checked, true);
+  assert.ok(!renderToStaticMarkup(view.body()).includes(texts.en.wallpaperSlideshowError));
+  assert.equal(view.slideshowCalls.length, 1);
+});
+
+test("gallery preparation reports verified image progress and ignores a finished operation's channel", async () => {
+  let finish, report;
+  const view = fixture("gallery", {}, undefined, { setSlideshow: (_, progress) => {
+    report = progress;
+    return new Promise((resolve) => { finish = resolve; });
+  } });
+  const cleanup = await view.mount();
+  view.change(texts.en.wallpaperAutomatic, true);
+  report({ completed: 12, total: 24 });
+  assert.ok(renderToStaticMarkup(view.body()).includes("12/24"));
+  finish({ enabled: true, intervalMinutes: 10 });
+  await settle();
+  report({ completed: 13, total: 24 });
+  assert.ok(!renderToStaticMarkup(view.body()).includes("13/24"));
+  assert.equal(view.timers.size, 0);
+  cleanup();
 });
 
 test("a manual gallery choice stops rotation and an interval change does not change the image", async () => {

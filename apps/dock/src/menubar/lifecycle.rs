@@ -173,6 +173,7 @@ impl MenuBar {
             cue: None,
             online: None,
             offline_since: None,
+            track_gone_since: None,
             offline_told: false,
             media: media_enabled
                 .then(|| media::Watch::start(hwnd, MEDIA_CHANGED))

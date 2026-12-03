@@ -323,7 +323,7 @@ pub fn menu_bar_accessories_reset() {
 pub fn multi_window_view_tick() {
     with_app("vistas de ventanas", |app| {
         if let Some(view) = &mut app.preview
-            && !view.tick()?
+            && !view.tick(&app.last_rects)?
         {
             app.close_preview();
             app.render()?;
