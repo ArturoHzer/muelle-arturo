@@ -34,7 +34,6 @@ fn get_config() -> Config {
         .unwrap_or_default()
 }
 
-/// The defaults live in `muelle-config`; the window asks for them to reset.
 /// Writes a front-end failure to `muelle.log`, so problems the window
 /// recovers from quietly still leave a trace for bug reports. Input is
 /// trimmed and kept to one line: the log must not grow from a runaway caller.
@@ -53,6 +52,7 @@ fn log_frontend_error(context: String, message: String) {
     ));
 }
 
+/// The defaults live in `muelle-config`; the window asks for them to reset.
 #[tauri::command]
 fn default_config() -> Config {
     Config::default()

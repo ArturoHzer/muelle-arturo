@@ -587,7 +587,7 @@ fn fetch_in_child() -> Snapshot {
         WaitForSingleObject(HANDLE(child.as_raw_handle()), WORKER_DEADLINE_MS) == WAIT_TIMEOUT
     };
     if timed_out {
-        muelle_shell::log::line("usage worker did not finish in time; it was stopped");
+        muelle_shell::log::line("uso de IA: el proceso auxiliar no terminó en 60 s; se detuvo");
         // Killing closes the pipe, which also ends the reader thread.
         let _ = child.kill();
     }

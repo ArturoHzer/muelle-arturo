@@ -18,8 +18,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 - AI usage no longer stops refreshing for good if its helper process hangs:
   the helper is stopped after 60 seconds and the next refresh runs as usual.
 
-- Faster start at sign-in: the Dock checks whether each pinned app still
-  exists once instead of twice.
+- At startup the Dock checks whether each pinned app still exists once
+  instead of twice.
 
 - Settings writes errors it recovers from quietly to muelle.log, so bug
   reports include them.
@@ -42,8 +42,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 - El uso de IA ya no deja de actualizarse para siempre si su proceso auxiliar
   se cuelga: se detiene a los 60 segundos y la siguiente actualización sigue.
 
-- Inicio más rápido: el Dock comprueba una sola vez, no dos, si cada app
-  anclada sigue instalada.
+- Al iniciar, el Dock comprueba una sola vez, no dos, si cada app anclada
+  sigue instalada.
 
 - Ajustes anota en muelle.log los errores de los que se recupera sin avisar,
   para que los informes de errores los incluyan.

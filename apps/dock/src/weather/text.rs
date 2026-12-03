@@ -142,7 +142,7 @@ const RU: Text = Text {
     unavailable: "Погода недоступна",
     current_location: "Текущее местоположение",
     saved_location: "Сохранённое местоположение",
-    stale: "Прежние данные",
+    stale: "Устаревшие данные",
     settings: "Местоположение и погода…",
     disable: "Отключить погоду",
 };
