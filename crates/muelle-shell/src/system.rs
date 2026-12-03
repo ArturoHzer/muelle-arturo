@@ -90,15 +90,6 @@ pub fn is_windows_11() -> bool {
     *WINDOWS_11.get_or_init(|| windows_build().is_none_or(|build| build >= 22000))
 }
 
-/// `true` from Windows 10 1903 (build 18362), the oldest version Muelle
-/// supports. Undocumented `uxtheme` ordinals had other signatures before it.
-/// An unreadable build counts as supported, as in `is_windows_11`.
-#[must_use]
-pub fn is_at_least_1903() -> bool {
-    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *SUPPORTED.get_or_init(|| windows_build().is_none_or(|build| build >= 18362))
-}
-
 /// The Windows build number, e.g. 26100. Windows reports "10.0" for both
 /// Windows 10 and 11; only the build tells them apart.
 fn windows_build() -> Option<u32> {

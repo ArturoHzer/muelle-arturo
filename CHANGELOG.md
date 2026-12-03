@@ -21,12 +21,6 @@ copia la sección de la versión que se publica a la release de GitHub.
   to muelle.log with a running count, instead of only to a console a release
   build doesn't have.
 
-- Dark context menus use undocumented Windows functions only on Windows 10
-  1903 or later, where they have the expected signature.
-
-- A nightly Desktop tests workflow runs the regression tests that need a
-  real Windows desktop, which ordinary CI skips.
-
 - Alt+Tab hides and pauses the persistent mascot, then resumes the same pose,
   animations and remaining action time. Menu-bar layout changes preserve its
   position wherever it fits; otherwise its path is constrained to the free
@@ -44,12 +38,6 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Los clics o finales de animación descartados mientras el Dock estaba ocupado
   se anotan en muelle.log con un recuento, no solo en una consola que la
   versión publicada no tiene.
-
-- Los menús contextuales oscuros usan funciones no documentadas de Windows
-  solo desde Windows 10 1903, donde tienen la firma esperada.
-
-- Un flujo nocturno «Desktop tests» ejecuta las pruebas de regresión que
-  necesitan un escritorio de Windows real y que la CI normal omite.
 
 - Alt+Tab oculta y pausa la mascota permanente; después retoma la misma pose,
   animaciones y tiempo restante. Los cambios de espacio de la barra conservan

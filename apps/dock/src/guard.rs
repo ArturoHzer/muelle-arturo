@@ -42,14 +42,15 @@ const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 const HEALTH_INTERVAL_MS: u32 = 5_000;
 const PING_TIMEOUT_MS: u32 = 250;
 const MISSES_BEFORE_RESTORE: u8 = 4;
-/// About a minute without answering: the dock is replaced, not just covered
-/// for. A hung dock keeps its topmost windows, its AppBar reservation and its
-/// low-level mouse hook, which lags the mouse system-wide until Windows drops it.
+/// About a minute in which its window exists but doesn't answer: the dock is
+/// replaced, not just covered for. A hung dock keeps its topmost windows, its
+/// AppBar reservation and its low-level mouse hook, which lags the mouse
+/// system-wide until Windows drops it.
 const MISSES_BEFORE_REPLACE: u8 = 12;
 /// A hung UI cannot process WM_CLOSE; don't wait long before terminating it.
 const HUNG_CLOSE_TIMEOUT_MS: u32 = 1_000;
-/// A dock that was itself a replacement is relaunched after another hang only
-/// if it ran this long first, so a hang at startup can't loop forever.
+/// `recovery::can_restart` window for a hang. Longer than device loss's minute,
+/// which a hang (itself a minute to detect) would always outlast.
 const REPLACE_AGAIN_AFTER: Duration = Duration::from_secs(10 * 60);
 const CLOSE_TIMEOUT_MS: u32 = 8_000;
 
@@ -118,21 +119,39 @@ enum Verdict {
     Replace,
 }
 
+/// What one health check saw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Probe {
+    Answered,
+    /// No dock window of this process: still starting, or already closing.
+    NoWindow,
+    /// The window exists and didn't answer in time.
+    Hung,
+}
+
 #[derive(Default)]
 struct Health {
     missed: u8,
+    /// Consecutive `Probe::Hung`. Only these replace the dock: a missing
+    /// window (a slow start at sign-in) only ever gives the taskbar back.
+    hung: u8,
     restored: bool,
     replaced: bool,
 }
 
 impl Health {
-    fn observe(&mut self, responsive: bool) -> Verdict {
-        if responsive {
+    fn observe(&mut self, probe: Probe) -> Verdict {
+        if probe == Probe::Answered {
             *self = Self::default();
             return Verdict::Fine;
         }
         self.missed = self.missed.saturating_add(1);
-        if self.missed >= MISSES_BEFORE_REPLACE && !self.replaced {
+        self.hung = if probe == Probe::Hung {
+            self.hung.saturating_add(1)
+        } else {
+            0
+        };
+        if self.hung >= MISSES_BEFORE_REPLACE && !self.replaced {
             self.replaced = true;
             return Verdict::Replace;
         }
@@ -317,7 +336,7 @@ fn watch(pid: u32, process: HANDLE, recovery: HANDLE, recovered: bool) -> Result
         if wait != WAIT_TIMEOUT {
             anyhow::bail!("el guardián no pudo esperar al dock: {wait:?}");
         }
-        match health.observe(ui_responds(pid)) {
+        match health.observe(probe(pid)) {
             Verdict::Fine => {}
             Verdict::RestoreTaskbar => {
                 muelle_shell::log::line(
@@ -336,7 +355,8 @@ fn watch(pid: u32, process: HANDLE, recovery: HANDLE, recovered: bool) -> Result
                 );
             }
             Verdict::Replace => {
-                let relaunch = may_relaunch(recovered, started.elapsed());
+                let relaunch =
+                    crate::recovery::can_restart(recovered, started.elapsed(), REPLACE_AGAIN_AFTER);
                 muelle_shell::log::line(if relaunch {
                     "la interfaz sigue sin responder; se reemplaza el dock"
                 } else {
@@ -347,10 +367,6 @@ fn watch(pid: u32, process: HANDLE, recovery: HANDLE, recovered: bool) -> Result
             }
         }
     }
-}
-
-fn may_relaunch(recovered: bool, uptime: Duration) -> bool {
-    !recovered || uptime >= REPLACE_AGAIN_AFTER
 }
 
 fn debugger_attached(process: HANDLE) -> bool {
@@ -392,19 +408,19 @@ fn stop_dock(pid: u32, process: HANDLE, timeout: u32) -> Result<bool> {
     }
 }
 
-fn ui_responds(pid: u32) -> bool {
+fn probe(pid: u32) -> Probe {
     // SAFETY: The scalar-only health message runs on the dock's UI thread.
     // The timeout bounds an unresponsive peer; no COM call crosses threads.
     unsafe {
         let Ok(window) = FindWindowW(DOCK_WINDOW_CLASS, None) else {
-            return false;
+            return Probe::NoWindow;
         };
         let mut owner = 0u32;
         GetWindowThreadProcessId(window, Some(&mut owner));
         if owner != pid {
-            return false;
+            return Probe::NoWindow;
         }
-        SendMessageTimeoutW(
+        let answered = SendMessageTimeoutW(
             window,
             crate::app::HEALTH_CHECK,
             WPARAM(0),
@@ -413,7 +429,12 @@ fn ui_responds(pid: u32) -> bool {
             PING_TIMEOUT_MS,
             None,
         )
-        .0 != 0
+        .0 != 0;
+        if answered {
+            Probe::Answered
+        } else {
+            Probe::Hung
+        }
     }
 }
 
@@ -599,11 +620,11 @@ mod tests {
     fn intermittent_delay_does_not_restore_the_taskbar() {
         let mut health = Health::default();
         for _ in 0..3 {
-            assert_eq!(health.observe(false), Verdict::Fine);
+            assert_eq!(health.observe(Probe::Hung), Verdict::Fine);
         }
-        assert_eq!(health.observe(true), Verdict::Fine);
+        assert_eq!(health.observe(Probe::Answered), Verdict::Fine);
         for _ in 0..3 {
-            assert_eq!(health.observe(false), Verdict::Fine);
+            assert_eq!(health.observe(Probe::Hung), Verdict::Fine);
         }
     }
 
@@ -611,22 +632,22 @@ mod tests {
     fn sustained_hang_restores_once_until_recovery() {
         let mut health = Health::default();
         for _ in 0..3 {
-            assert_eq!(health.observe(false), Verdict::Fine);
+            assert_eq!(health.observe(Probe::Hung), Verdict::Fine);
         }
-        assert_eq!(health.observe(false), Verdict::RestoreTaskbar);
-        assert_eq!(health.observe(false), Verdict::Fine);
-        assert_eq!(health.observe(true), Verdict::Fine);
+        assert_eq!(health.observe(Probe::Hung), Verdict::RestoreTaskbar);
+        assert_eq!(health.observe(Probe::Hung), Verdict::Fine);
+        assert_eq!(health.observe(Probe::Answered), Verdict::Fine);
         for _ in 0..3 {
-            assert_eq!(health.observe(false), Verdict::Fine);
+            assert_eq!(health.observe(Probe::Hung), Verdict::Fine);
         }
-        assert_eq!(health.observe(false), Verdict::RestoreTaskbar);
+        assert_eq!(health.observe(Probe::Hung), Verdict::RestoreTaskbar);
     }
 
     #[test]
     fn a_hang_that_lasts_replaces_the_dock_once() {
         let mut health = Health::default();
         let verdicts: Vec<Verdict> = (0..MISSES_BEFORE_REPLACE + 3)
-            .map(|_| health.observe(false))
+            .map(|_| health.observe(Probe::Hung))
             .collect();
         let at = |verdict: Verdict| verdicts.iter().position(|seen| *seen == verdict);
         assert_eq!(
@@ -645,17 +666,37 @@ mod tests {
             1
         );
         // A dock that answers again starts over: no replacement is pending.
-        assert_eq!(health.observe(true), Verdict::Fine);
+        assert_eq!(health.observe(Probe::Answered), Verdict::Fine);
         for _ in 1..MISSES_BEFORE_RESTORE {
-            assert_eq!(health.observe(false), Verdict::Fine);
+            assert_eq!(health.observe(Probe::Hung), Verdict::Fine);
         }
     }
 
     #[test]
+    fn a_dock_without_its_window_is_never_replaced() {
+        let mut health = Health::default();
+        let verdicts: Vec<Verdict> = (0..MISSES_BEFORE_REPLACE * 2)
+            .map(|_| health.observe(Probe::NoWindow))
+            .collect();
+        assert!(verdicts.contains(&Verdict::RestoreTaskbar));
+        assert!(!verdicts.contains(&Verdict::Replace));
+        // A hang counts from when the window is there and stops answering.
+        for _ in 1..MISSES_BEFORE_REPLACE {
+            assert_ne!(health.observe(Probe::Hung), Verdict::Replace);
+        }
+        assert_eq!(health.observe(Probe::Hung), Verdict::Replace);
+    }
+
+    #[test]
     fn a_replacement_that_hangs_again_soon_is_not_relaunched() {
-        assert!(may_relaunch(false, Duration::ZERO));
-        assert!(!may_relaunch(true, Duration::from_secs(70)));
-        assert!(may_relaunch(true, REPLACE_AGAIN_AFTER));
+        use crate::recovery::can_restart;
+        assert!(can_restart(false, Duration::ZERO, REPLACE_AGAIN_AFTER));
+        assert!(!can_restart(
+            true,
+            Duration::from_secs(70),
+            REPLACE_AGAIN_AFTER
+        ));
+        assert!(can_restart(true, REPLACE_AGAIN_AFTER, REPLACE_AGAIN_AFTER));
     }
 
     #[test]
