@@ -112,6 +112,11 @@ export const DOCK_EDGE_GAP = { min: 0, max: 32 } as const;
 export const MAX_MAGNIFIED_SIZE = 160;
 
 export const loadConfig = () => invoke<Config>("get_config");
+/** A `.catch` handler for failures the window recovers from on its own:
+ * nothing is shown, but the error is written to muelle.log. */
+export const logError = (context: string) => (error: unknown) => {
+  void invoke<void>("log_frontend_error", { context, message: String(error) }).catch(() => { });
+};
 export const takeSettingsTarget = () =>
   invoke<"weather" | null>("settings_target");
 export const defaultConfig = () => invoke<Config>("default_config");

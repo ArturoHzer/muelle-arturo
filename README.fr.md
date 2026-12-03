@@ -78,8 +78,8 @@ Agrandissement fluide, aperçus des fenêtres en direct et effet génie facultat
   et l'organisation sont vérifiés et si la mesure date de moins de 20 minutes.
   Aucune session de navigateur ni aucun déchiffrement des identifiants Desktop.
 - Une app Réglages avec changements en direct et effet génie configurable.
-  Huit langues : anglais, espagnol, français, chinois simplifié, hindi, arabe,
-  bengali et portugais. Choisissez une langue ou suivez automatiquement Windows.
+  Neuf langues : anglais, espagnol, français, chinois simplifié, hindi, arabe,
+  bengali, portugais et russe. Choisissez une langue ou suivez automatiquement Windows.
 
 L'effet génie est **activé par défaut** et se désactive dans Réglages →
 Fenêtres. Tant qu'il est activé, Muelle désactive temporairement les
