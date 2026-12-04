@@ -18,7 +18,7 @@ use windows::Win32::{
 use super::{
     App, DRAG_POLL_MS, DRAG_TIMER, Entry, HIDE_DELAY_MS, HIDE_TIMER, LEAVE_HALO, LEAVE_RECHECK_MS,
     LEAVE_TIMER, Outside, Press, Role,
-    preferences::{explorer_id, save_settings},
+    preferences::save_settings,
     window_of,
 };
 
@@ -228,12 +228,12 @@ impl App {
         self.render()
     }
 
-    /// Only running or pinned apps, and groups, can be dragged. Explorer's
-    /// built-in pin is managed by Settings; the other fixed items stay put too.
+    /// Only running or pinned apps, and groups, can be dragged; the other
+    /// fixed items stay put. Explorer moves, but only Settings unpins it.
     pub(super) fn is_draggable(&self, entry: &Entry) -> bool {
         matches!(entry.role, Role::App | Role::Group)
             && entry.id.as_ref().is_some_and(|id| {
-                *id != explorer_id() && (self.roster.is_pinned(id) || self.roster.is_running(id))
+                self.roster.is_pinned(id) || self.roster.is_running(id)
             })
     }
 

@@ -466,7 +466,7 @@ pub(super) fn tile_aspect(id: &str, taskbar: bool) -> f32 {
     } else if id.starts_with(USAGE_ID_PREFIX) {
         1.6
     } else if id == CLOCK_ID {
-        1.9
+        2.2
     } else if id.starts_with(STATUS_ID) || id == DESKTOP_ID {
         0.62
     } else {

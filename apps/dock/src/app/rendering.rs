@@ -352,7 +352,11 @@ impl App {
             };
             for (slot, entry) in dock.slots.iter_mut().zip(&key.entries) {
                 if let Some(id) = &entry.id {
-                    slot.rect.width = metrics.icon * super::assets::tile_aspect(id, true);
+                    // El mismo ancho entero que su dibujo (ver `assets`): sin reescalar.
+                    let aspect = super::assets::tile_aspect(id, true);
+                    if aspect != 1.0 {
+                        slot.rect.width = (metrics.icon.round() * aspect).round();
+                    }
                 }
             }
             muelle_core::layout::spread(

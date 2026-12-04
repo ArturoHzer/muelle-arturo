@@ -131,7 +131,9 @@ pub fn spread(
     // Izquierda: desde el borde.
     let mut x = pad;
     for slot in &mut layout.slots[..left] {
-        slot.rect.x = x;
+        // Los lados no se mueven: en píxel entero, para que el texto salga nítido.
+        slot.rect.x = x.round();
+        slot.rect.y = slot.rect.y.round();
         x += slot.rect.width + gap;
     }
     layout.widget_x = (widget > 0.0).then_some(x);
@@ -149,7 +151,8 @@ pub fn spread(
     let mut x = total - pad;
     for slot in layout.slots[right..].iter_mut().rev() {
         x -= slot.rect.width;
-        slot.rect.x = x;
+        slot.rect.x = x.round();
+        slot.rect.y = slot.rect.y.round();
         x -= gap / 4.0;
     }
     layout.width = total;
@@ -171,6 +174,17 @@ mod tests {
         let mid = (l.slots[1].rect.x + l.slots[3].rect.x + m.icon) / 2.0;
         assert!((mid - 500.0).abs() < 0.01);
         assert!((l.slots[4].rect.x + m.icon - (1000.0 - m.padding)).abs() < 0.01);
+    }
+
+    #[test]
+    fn spread_puts_the_sides_on_whole_pixels() {
+        let m = Metrics::DEFAULT.scaled(35.0 / 48.0);
+        let mut l = layout(&[ItemKind::Icon; 5], &m);
+        spread(&mut l, &m, 1920.0, 2, 3, 0.0);
+        for i in [0, 1, 3, 4] {
+            let r = l.slots[i].rect;
+            assert_eq!((r.x.fract(), r.y.fract()), (0.0, 0.0));
+        }
     }
 
     #[test]

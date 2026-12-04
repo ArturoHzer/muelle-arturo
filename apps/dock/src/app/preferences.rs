@@ -57,12 +57,13 @@ pub(super) fn load_config() -> Config {
 }
 
 /// Apply only Explorer's built-in pin, preserving the order of all other apps.
+/// Versión de Arturo: si ya está anclado se queda donde lo pusieron.
 pub(super) fn apply_explorer_pin(roster: &mut Roster, pinned: bool) {
     let explorer = explorer_id();
-    if pinned {
+    if pinned && !roster.is_pinned(&explorer) {
         let before = roster.pinned().iter().find(|id| **id != explorer).cloned();
         roster.pin_before(&explorer, before.as_deref());
-    } else {
+    } else if !pinned {
         roster.unpin(&explorer);
         roster.forget_recent(&explorer);
     }
@@ -70,8 +71,7 @@ pub(super) fn apply_explorer_pin(roster: &mut Roster, pinned: bool) {
 
 pub(super) fn roster_from(config: &Config) -> Roster {
     let explorer = explorer_id();
-    let mut pinned = config.pinned.clone();
-    pinned.retain(|id| *id != explorer);
+    let pinned = config.pinned.clone();
     let groups = config
         .groups
         .iter()
@@ -648,6 +648,20 @@ mod dock_preferences_tests {
         apply_explorer_pin(&mut roster, false);
         assert!(!roster.apps().iter().any(|app| app.id == explorer));
         assert!(!roster.recent().contains(&explorer));
+    }
+
+    #[test]
+    fn explorer_keeps_the_place_the_user_gave_it() {
+        let explorer = explorer_id();
+        let config = Config {
+            pinned: vec!["browser".into(), explorer.clone()],
+            pin_explorer: true,
+            ..Config::default()
+        };
+        let mut roster = roster_from(&config);
+        assert_eq!(roster.pinned(), ["browser", explorer.as_str()]);
+        apply_explorer_pin(&mut roster, true);
+        assert_eq!(roster.pinned(), ["browser", explorer.as_str()]);
     }
 
     #[test]

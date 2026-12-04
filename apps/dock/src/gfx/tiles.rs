@@ -96,13 +96,13 @@ impl Gfx {
                         date,
                         right: true,
                     } => {
-                        for (text, area) in [(time, band(0.10, 0.50)), (date, band(0.50, 0.90))] {
+                        for (text, area) in [(time, band(0.04, 0.50)), (date, band(0.50, 0.96))] {
                             self.tile_text_aligned(
                                 dc,
                                 text,
                                 text_font(),
                                 DWRITE_FONT_WEIGHT_NORMAL,
-                                inner * 0.29,
+                                inner * 0.36,
                                 area,
                                 &white,
                                 DWRITE_TEXT_ALIGNMENT_TRAILING,
