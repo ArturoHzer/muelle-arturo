@@ -903,8 +903,8 @@ mod tests {
     }
 
     #[test]
-    fn new_installs_stay_visible_and_existing_modes_are_preserved()
-    -> Result<(), serde_json::Error> {
+    fn new_installs_stay_visible_and_existing_modes_are_preserved() -> Result<(), serde_json::Error>
+    {
         let fresh = Config::default();
         assert!(!fresh.auto_hide && !fresh.smart_hide);
         let round_trip: Config = serde_json::from_str(&serde_json::to_string(&fresh)?)?;

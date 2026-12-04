@@ -88,8 +88,8 @@ impl Gfx {
                             time,
                             text_font(),
                             DWRITE_FONT_WEIGHT_SEMI_BOLD,
-                            inner * 0.27,
-                            band(0.10, 0.62),
+                            inner * 0.40,
+                            band(0.06, 0.66),
                             &white,
                         )?;
                         self.tile_text(
@@ -97,8 +97,8 @@ impl Gfx {
                             date,
                             text_font(),
                             DWRITE_FONT_WEIGHT_MEDIUM,
-                            inner * 0.15,
-                            band(0.58, 0.88),
+                            inner * 0.24,
+                            band(0.58, 0.94),
                             &soft,
                         )?;
                     }
@@ -107,7 +107,7 @@ impl Gfx {
                         volume,
                         battery,
                     } => {
-                        let glyphs: String = [*network, ' ', *volume].iter().collect();
+                        let glyphs: String = [*network, *volume].iter().collect();
                         let (top, bottom) = if battery.is_some() {
                             (0.08, 0.58)
                         } else {
@@ -118,7 +118,7 @@ impl Gfx {
                             &glyphs,
                             icon_font(),
                             DWRITE_FONT_WEIGHT_NORMAL,
-                            inner * 0.24,
+                            inner * 0.34,
                             band(top, bottom),
                             &white,
                         )?;
@@ -128,8 +128,8 @@ impl Gfx {
                                 battery,
                                 text_font(),
                                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
-                                inner * 0.17,
-                                band(0.56, 0.90),
+                                inner * 0.24,
+                                band(0.56, 0.94),
                                 &soft,
                             )?;
                         }
@@ -141,7 +141,7 @@ impl Gfx {
                             &text,
                             icon_font(),
                             DWRITE_FONT_WEIGHT_NORMAL,
-                            inner * 0.46,
+                            inner * 0.56,
                             band(0.0, 1.0),
                             &white,
                         )?;
