@@ -458,6 +458,7 @@ fn native_weather_hover_keeps_the_dock_open_and_disabling_releases_it() -> Resul
                 bottom: -31942,
             },
             compact: false,
+            flat: false,
         },
         screen: RECT {
             left: -33000,

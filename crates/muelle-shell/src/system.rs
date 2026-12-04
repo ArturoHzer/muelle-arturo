@@ -376,6 +376,35 @@ pub fn dock_clock() -> (String, String) {
     (format!("{hour}:{:02}", now.wMinute), date)
 }
 
+/// Versión de Arturo: hora y fecha cortas según la región, como las pone la
+/// barra de Windows, e.g. ("02:59 p. m.", "04/12/2026").
+#[must_use]
+pub fn taskbar_clock() -> (String, String) {
+    use windows::Win32::Globalization::{
+        DATE_SHORTDATE, GetDateFormatEx, GetTimeFormatEx, TIME_NOSECONDS,
+    };
+    let mut date = [0u16; 64];
+    let mut time = [0u16; 32];
+    // SAFETY: The buffers live for the calls, which return the length written
+    // including the terminator (0 on failure).
+    let (date_len, time_len) = unsafe {
+        (
+            GetDateFormatEx(
+                None,
+                DATE_SHORTDATE,
+                None,
+                None,
+                Some(&mut date),
+                None,
+            ),
+            GetTimeFormatEx(None, TIME_NOSECONDS, None, None, Some(&mut time)),
+        )
+    };
+    let text =
+        |buffer: &[u16], len: i32| String::from_utf16_lossy(&buffer[..(len - 1).max(0) as usize]);
+    (text(&time, time_len), text(&date, date_len))
+}
+
 /// Current date and time in the regional format of the user, e.g. "vie 13 nov  19:42".
 #[must_use]
 pub fn clock_text() -> String {

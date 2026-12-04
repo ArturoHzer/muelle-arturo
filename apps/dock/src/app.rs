@@ -771,7 +771,7 @@ pub(crate) struct App {
     /// Scale, theme and icon pixel size the cached assets were drawn for.
     /// Scale, theme, icon size and dock edge the assets were drawn for
     /// (labels point at their icon, so they depend on the edge).
-    assets_for: Option<(f32, crate::appearance::Look, u32, DockEdge)>,
+    assets_for: Option<(f32, crate::appearance::Look, u32, DockEdge, bool)>,
     placeholder: Option<CompositionSurfaceBrush>,
     remove_label: Option<LabelBrush>,
     config: Config,

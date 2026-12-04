@@ -9,6 +9,8 @@ use windows::Win32::Foundation::RECT;
 pub struct Placement {
     pub bounds: RECT,
     pub compact: bool,
+    /// Versión de Arturo: en la barra tipo Windows el clima va sin tarjeta.
+    pub flat: bool,
 }
 
 fn length(icon: f32, edge: DockEdge) -> f32 {
@@ -18,9 +20,11 @@ fn length(icon: f32, edge: DockEdge) -> f32 {
 /// Reserve space before fitting/centering the Dock. No artificial app slot is
 /// inserted, so previews, pinning, keyboard selection and drag IDs stay intact.
 /// Ancho del clima cuando el dock es barra completa (lo acomoda `spread`).
-pub fn width(metrics: &Metrics, edge: DockEdge) -> f32 {
-    length(metrics.icon, edge)
+pub fn width(metrics: &Metrics) -> f32 {
+    metrics.icon * BAR_LENGTH
 }
+
+const BAR_LENGTH: f32 = 3.6;
 
 pub fn reserve(layout: &mut Layout, metrics: &Metrics, edge: DockEdge) {
     layout.width += length(metrics.icon, edge)
@@ -44,12 +48,18 @@ pub fn place(
         return None;
     }
     let padding = (layout.height - icon) / 2.0;
+    let flat = layout.widget_x.is_some();
+    let length = if flat {
+        icon * BAR_LENGTH
+    } else {
+        length(icon, frame.edge)
+    };
     let rect = frame.rect(Rect {
         x: layout
             .widget_x
-            .unwrap_or(right - padding - length(icon, frame.edge)),
+            .unwrap_or(right - padding - length),
         y: padding,
-        width: length(icon, frame.edge),
+        width: length,
         height: icon,
     });
     let (dx, dy) = frame.outward(slide);
@@ -63,6 +73,7 @@ pub fn place(
             bottom: (rect.y + dy).round() as i32 + rect.height.round() as i32,
         },
         compact: frame.edge.is_vertical(),
+        flat,
     })
 }
 

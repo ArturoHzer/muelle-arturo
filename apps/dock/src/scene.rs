@@ -304,7 +304,8 @@ impl GlassSurface {
         }
         let rim_geometry = c.CreateRoundedRectangleGeometry()?;
         rim_geometry.SetOffset(v2(stroke / 2.0, stroke / 2.0))?;
-        rim_geometry.SetCornerRadius(v2(radius - stroke / 2.0, radius - stroke / 2.0))?;
+        let inner = (radius - stroke / 2.0).max(0.0);
+        rim_geometry.SetCornerRadius(v2(inner, inner))?;
         let rim_shape = c.CreateSpriteShapeWithGeometry(&rim_geometry)?;
         rim_shape.SetStrokeBrush(&rim_brush)?;
         rim_shape.SetStrokeThickness(stroke)?;
@@ -859,7 +860,9 @@ impl Scene {
             frame,
             ..
         } = *input;
-        let radius = layout.height * 0.36;
+        // Versión de Arturo: la barra tipo Windows va plana, de orilla a orilla.
+        let flat = layout.center.is_some();
+        let radius = if flat { 0.0 } else { layout.height * 0.36 };
 
         let root = c.CreateContainerVisual()?;
         root.SetRelativeSizeAdjustment(v2(1.0, 1.0))?;
@@ -874,7 +877,9 @@ impl Scene {
         shadow.SetOffset(v3(0.0, 8.0 * scale))?;
         shadow.SetColor(theme.shadow)?;
         let shadow_host = c.CreateSpriteVisual()?;
-        shadow_host.SetShadow(&shadow)?;
+        if !flat {
+            shadow_host.SetShadow(&shadow)?;
+        }
         layers.InsertAtTop(&shadow_host)?;
 
         let stroke = scale.max(1.0);
@@ -884,6 +889,15 @@ impl Scene {
             rim,
             rim_geometry,
         } = GlassSurface::build(gfx, theme, radius, stroke, frame.edge)?;
+        if flat {
+            // En vez del borde brillante, una sola línea fina arriba.
+            rim.SetIsVisible(false)?;
+            let line = c.CreateSpriteVisual()?;
+            line.SetRelativeSizeAdjustment(v2(1.0, 0.0))?;
+            line.SetSize(v2(0.0, stroke.round()))?;
+            line.SetBrush(&c.CreateColorBrushWithColor(rgba(255, 255, 255, 36))?)?;
+            glass.Children()?.InsertAtTop(&line)?;
+        }
         layers.InsertAtTop(&glass)?;
         layers.InsertAtTop(&rim)?;
 

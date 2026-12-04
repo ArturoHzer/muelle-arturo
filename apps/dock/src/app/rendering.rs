@@ -321,7 +321,7 @@ impl App {
         let mut dock = make_layout(&metrics);
         let available = if taskbar {
             // El clima y la separación entre grupos también caben.
-            (length_room - crate::weather::width(&metrics, edge) - 6.0 * metrics.gap).max(1.0)
+            (length_room - crate::weather::width(&metrics) - 6.0 * metrics.gap).max(1.0)
         } else {
             (length_room - 2.0 * px(FLOAT_MARGIN)).max(1.0)
         };
@@ -346,10 +346,15 @@ impl App {
         }
         if taskbar {
             let widget = if key.weather {
-                crate::weather::width(&metrics, edge)
+                crate::weather::width(&metrics)
             } else {
                 0.0
             };
+            for (slot, entry) in dock.slots.iter_mut().zip(&key.entries) {
+                if let Some(id) = &entry.id {
+                    slot.rect.width = metrics.icon * super::assets::tile_aspect(id, true);
+                }
+            }
             muelle_core::layout::spread(
                 &mut dock,
                 &metrics,
@@ -368,6 +373,7 @@ impl App {
         self.entries = key.entries.clone();
         self.prepare_assets(
             (metrics.icon * max_scale).round().max(1.0) as u32,
+            metrics.icon.round().max(1.0) as u32,
             scale,
             key.look,
             edge,

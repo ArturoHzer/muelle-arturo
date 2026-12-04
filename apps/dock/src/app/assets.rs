@@ -103,16 +103,18 @@ impl App {
     pub(super) fn prepare_assets(
         &mut self,
         wanted: u32,
+        rest: u32,
         scale: f32,
         look: crate::appearance::Look,
         edge: DockEdge,
     ) {
         let light = look.light;
-        if self.assets_for != Some((scale, look, wanted, edge)) {
+        let taskbar = self.taskbar_mode();
+        if self.assets_for != Some((scale, look, wanted, edge, taskbar)) {
             self.assets.clear();
             self.remove_label = None;
             self.placeholder = None;
-            self.assets_for = Some((scale, look, wanted, edge));
+            self.assets_for = Some((scale, look, wanted, edge, taskbar));
         }
         if self.remove_label.is_none() {
             self.remove_label = self.gfx.label_brush(text().remove, scale, light, edge).ok();
@@ -204,7 +206,6 @@ impl App {
                 let face = TileFace::Usage {
                     percent,
                     logo: crate::usage::logo(provider),
-                    accent: usage_accent(provider),
                 };
                 let mut name = provider.name().to_owned();
                 for window in &usage.windows {
@@ -213,9 +214,11 @@ impl App {
                 if usage.windows.is_empty() {
                     name.push_str(" · sin datos todavía");
                 }
+                // Los lados no se agrandan: se dibujan a su tamaño real.
+                let width = (rest as f32 * tile_aspect(id, taskbar)).round() as u32;
                 let icon = self
                     .gfx
-                    .tile_brush(wanted, &face)
+                    .tile_brush(width, rest, &face)
                     .inspect_err(|error| eprintln!("muelle: mosaico `{id}`: {error:#}"))
                     .ok();
                 let label = self.gfx.label_brush(&name, scale, light, edge).ok();
@@ -235,10 +238,16 @@ impl App {
                     continue;
                 }
                 let state = TilesState::now();
+                let (time, date) = if taskbar {
+                    muelle_shell::system::taskbar_clock()
+                } else {
+                    (state.time.clone(), state.date.clone())
+                };
                 let face = match id.as_str() {
                     CLOCK_ID => TileFace::Clock {
-                        time: &state.time,
-                        date: &state.date,
+                        time: &time,
+                        date: &date,
+                        right: taskbar,
                     },
                     STATUS_ID => TileFace::Status {
                         network: state.network,
@@ -261,9 +270,11 @@ impl App {
                     }
                     _ => desktop_label().to_owned(),
                 };
+                let side = if taskbar { rest } else { wanted };
+                let width = (side as f32 * tile_aspect(id, taskbar)).round() as u32;
                 let icon = self
                     .gfx
-                    .tile_brush(wanted, &face)
+                    .tile_brush(width, side, &face)
                     .inspect_err(|error| eprintln!("muelle: mosaico `{id}`: {error:#}"))
                     .ok();
                 let label = self.gfx.label_brush(&name, scale, light, edge).ok();
@@ -447,19 +458,18 @@ fn desktop_label() -> &'static str {
     "Mostrar escritorio"
 }
 
-/// Versión de Arturo: el color de cada IA, el mismo de la barra de arriba.
-fn usage_accent(provider: crate::usage::Provider) -> (f32, f32, f32) {
-    use crate::usage::Provider;
-    let (r, g, b): (u8, u8, u8) = match provider {
-        Provider::Claude => (217, 119, 87),
-        Provider::Codex => (135, 190, 245),
-        Provider::OpenCode => (132, 196, 166),
-        Provider::Gemini => (111, 146, 255),
-        Provider::Zai => (79, 110, 247),
-    };
-    (
-        f32::from(r) / 255.0,
-        f32::from(g) / 255.0,
-        f32::from(b) / 255.0,
-    )
+/// Versión de Arturo: ancho de un elemento, en veces su alto. Solo la barra
+/// tipo Windows usa mosaicos que no son cuadrados.
+pub(super) fn tile_aspect(id: &str, taskbar: bool) -> f32 {
+    if !taskbar {
+        1.0
+    } else if id.starts_with(USAGE_ID_PREFIX) {
+        1.6
+    } else if id == CLOCK_ID {
+        1.9
+    } else if id.starts_with(STATUS_ID) || id == DESKTOP_ID {
+        0.62
+    } else {
+        1.0
+    }
 }

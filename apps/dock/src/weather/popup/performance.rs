@@ -178,6 +178,7 @@ fn measure_weather_retained_ui_in_release() -> Result<()> {
             placement: crate::weather::Placement {
                 bounds: context.anchor,
                 compact: false,
+                flat: false,
             },
             screen: context.screen,
             look: context.look,

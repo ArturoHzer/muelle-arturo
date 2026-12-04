@@ -59,6 +59,7 @@ impl Key {
         a.right - a.left == b.right - b.left
             && a.bottom - a.top == b.bottom - b.top
             && self.placement.compact == other.placement.compact
+            && self.placement.flat == other.placement.flat
             && self.scale == other.scale
             && self.revision == other.revision
             && self.language == other.language
@@ -85,7 +86,7 @@ impl Card {
         let visible = key
             .visible_bounds()
             .ok_or_else(|| anyhow::anyhow!("weather outside monitor"))?;
-        let hwnd = create(visible)?;
+        let hwnd = create(visible, !key.placement.flat)?;
         let target = unsafe {
             gfx.compositor
                 .cast::<ICompositorDesktopInterop>()?
@@ -167,13 +168,8 @@ impl Card {
             SetWindowTextW(
                 self.hwnd,
                 &HSTRING::from(format!(
-                    "{}{} · {} · {}",
-                    model.degrees.trim_end_matches('°'),
-                    if model.degrees == "—" {
-                        ""
-                    } else {
-                        key.temperature_unit.symbol()
-                    },
+                    "{} · {} · {}",
+                    with_unit(key, model),
                     model.title,
                     model.subtitle
                 )),
@@ -280,7 +276,41 @@ fn label(
     Ok(())
 }
 
+fn with_unit(key: Key, model: &Model) -> String {
+    if model.degrees == "—" {
+        return model.degrees.clone();
+    }
+    format!(
+        "{}{}",
+        model.degrees.trim_end_matches('°'),
+        key.temperature_unit.symbol()
+    )
+}
+
+/// Como el clima de la barra de Windows: dibujo, grados y estado, sin fondo.
+fn flat_surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
+    let r = key.placement.bounds;
+    let (width, height) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+    let root = gfx.compositor.CreateContainerVisual()?;
+    root.SetSize(Vector2::new(width, height))?;
+    let u = height / 48.0;
+    let side = height * 0.85;
+    let icon = gfx.weather_icon(model.glyph, side / 40.0)?;
+    add(gfx, &root, &icon, 0.0, (height - side) / 2.0, side, side)?;
+    let x = side + 8.0 * u;
+    let room = (width - x).max(1.0);
+    let degrees = with_unit(key, model);
+    for (text, y, opacity) in [(degrees.as_str(), 6.0, 1.0), (model.title.as_str(), 25.0, 0.82)] {
+        let brush = gfx.text_brush_fitted(text, u, 13.5, false, Ink::Light, room)?;
+        label(gfx, &root, brush, x, y * u, opacity)?;
+    }
+    Ok(root)
+}
+
 fn surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
+    if key.placement.flat {
+        return flat_surface(gfx, key, model);
+    }
     let r = key.placement.bounds;
     let (width, height) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
     let root = gfx.compositor.CreateContainerVisual()?;
@@ -388,7 +418,7 @@ fn surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
     Ok(root)
 }
 
-fn create(r: RECT) -> Result<HWND> {
+fn create(r: RECT, rounded: bool) -> Result<HWND> {
     static CLASS: OnceLock<()> = OnceLock::new();
     unsafe {
         let instance = GetModuleHandleW(None)?;
@@ -415,7 +445,9 @@ fn create(r: RECT) -> Result<HWND> {
             Some(instance.into()),
             None,
         )?;
-        crate::menu::apply_popup_frame(hwnd);
+        if rounded {
+            crate::menu::apply_popup_frame(hwnd);
+        }
         Ok(hwnd)
     }
 }
@@ -533,7 +565,11 @@ mod tests {
                                 bottom: -32000 + (height * scale) as i32,
                             };
                             let key = Key {
-                                placement: Placement { bounds, compact },
+                                placement: Placement {
+                                    bounds,
+                                    compact,
+                                    flat: false,
+                                },
                                 screen: RECT {
                                     left: -33000,
                                     top: -33000,
@@ -577,6 +613,7 @@ mod tests {
                                         ..bounds
                                     },
                                     compact,
+                                    flat: false,
                                 },
                                 ..key
                             };

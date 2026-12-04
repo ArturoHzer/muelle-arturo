@@ -114,8 +114,8 @@ pub fn layout(items: &[ItemKind], metrics: &Metrics) -> Layout {
 
 /// Versión de Arturo: reparte el dock a lo ancho de `total`, como la barra de
 /// Windows. `slots[..left]` se pegan a la izquierda (seguidos de `widget`
-/// píxeles para el clima, si lo hay), `slots[right..]` a la derecha y lo de
-/// en medio queda centrado.
+/// píxeles para el clima, si lo hay), `slots[right..]` a la derecha, juntos, y
+/// lo de en medio queda centrado. Los de los lados pueden traer su propio ancho.
 pub fn spread(
     layout: &mut Layout,
     metrics: &Metrics,
@@ -131,48 +131,30 @@ pub fn spread(
     // Izquierda: desde el borde.
     let mut x = pad;
     for slot in &mut layout.slots[..left] {
-        let offset = slot.rect.x - layout_start(slot);
-        slot.rect.x = x + offset;
-        x += slot_width(slot.kind, metrics) + gap;
+        slot.rect.x = x;
+        x += slot.rect.width + gap;
     }
     layout.widget_x = (widget > 0.0).then_some(x);
-    // En medio: centrado en toda la barra.
+    // En medio: centrado en toda la barra. La línea de un divisor va dentro de
+    // sus márgenes, que no cuentan para el centro: son iguales a ambos lados.
     if left < right {
-        let first = &layout.slots[left];
-        let last = &layout.slots[right - 1];
-        let start = layout_start(first);
-        let end = layout_start(last) + slot_width(last.kind, metrics);
-        let shift = (total - (end - start)) / 2.0 - start;
+        let first = layout.slots[left].rect;
+        let last = layout.slots[right - 1].rect;
+        let shift = (total - (last.x + last.width - first.x)) / 2.0 - first.x;
         for slot in &mut layout.slots[left..right] {
             slot.rect.x += shift;
         }
     }
-    // Derecha: hasta el borde.
-    if right < n {
-        let start = layout_start(&layout.slots[right]);
-        let last = &layout.slots[n - 1];
-        let end = layout_start(last) + slot_width(last.kind, metrics);
-        let shift = total - pad - end;
-        for slot in &mut layout.slots[right..] {
-            slot.rect.x += shift;
-        }
-        let _ = start;
+    // Derecha: hasta el borde, casi pegados, como la bandeja de Windows.
+    let mut x = total - pad;
+    for slot in layout.slots[right..].iter_mut().rev() {
+        x -= slot.rect.width;
+        slot.rect.x = x;
+        x -= gap / 4.0;
     }
     layout.width = total;
     layout.elastic_width = total;
     layout.center = Some((left, right));
-}
-
-/// Where a slot's space begins (a separator's line sits inside its margins).
-fn layout_start(slot: &Slot) -> f32 {
-    slot.rect.x
-}
-
-fn slot_width(kind: ItemKind, m: &Metrics) -> f32 {
-    match kind {
-        ItemKind::Icon => m.icon,
-        ItemKind::Separator => m.separator_width + 2.0 * m.separator_margin,
-    }
 }
 
 #[cfg(test)]
@@ -189,6 +171,19 @@ mod tests {
         let mid = (l.slots[1].rect.x + l.slots[3].rect.x + m.icon) / 2.0;
         assert!((mid - 500.0).abs() < 0.01);
         assert!((l.slots[4].rect.x + m.icon - (1000.0 - m.padding)).abs() < 0.01);
+    }
+
+    #[test]
+    fn spread_keeps_own_widths_and_packs_the_tray() {
+        let m = Metrics::DEFAULT;
+        let mut l = layout(&[ItemKind::Icon; 5], &m);
+        l.slots[0].rect.width = 80.0;
+        l.slots[3].rect.width = 30.0;
+        l.slots[4].rect.width = 90.0;
+        spread(&mut l, &m, 1000.0, 1, 3, 50.0);
+        assert_eq!(l.widget_x, Some(m.padding + 80.0 + m.gap));
+        assert_eq!(l.slots[4].rect.x, 1000.0 - m.padding - 90.0);
+        assert_eq!(l.slots[3].rect.x, l.slots[4].rect.x - m.gap / 4.0 - 30.0);
     }
 
     use super::*;

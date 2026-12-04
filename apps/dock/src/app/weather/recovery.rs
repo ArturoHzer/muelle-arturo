@@ -138,6 +138,7 @@ mod tests {
                 placement: Placement {
                     bounds: anchor,
                     compact: false,
+                    flat: false,
                 },
                 screen,
                 look,
