@@ -48,6 +48,8 @@ pub(crate) enum TileFace<'a> {
     },
     /// Mostrar escritorio.
     Desktop,
+    /// Un periférico: su dibujo arriba y la batería abajo.
+    Peripheral { symbol: char, percent: u8 },
     /// Un solo símbolo grande (red, volumen o Bluetooth en la barra completa).
     Glyph(char),
 }
@@ -59,6 +61,10 @@ pub(crate) mod glyph {
     pub const VOLUME: char = '\u{E767}';
     pub const DESKTOP: char = '\u{E7F4}';
     pub const BLUETOOTH: char = '\u{E702}';
+    pub const CHEVRON_UP: char = '\u{E70E}';
+    pub const MOUSE: char = '\u{E962}';
+    pub const KEYBOARD: char = '\u{E765}';
+    pub const BATTERY: char = '\u{E83F}';
 }
 
 impl Gfx {
@@ -194,6 +200,27 @@ impl Gfx {
                             inner * 0.33,
                             area,
                             &white,
+                        )?;
+                    }
+                    TileFace::Peripheral { symbol, percent } => {
+                        let symbol: String = [*symbol].iter().collect();
+                        self.tile_text(
+                            dc,
+                            &symbol,
+                            icon_font(),
+                            DWRITE_FONT_WEIGHT_NORMAL,
+                            inner * 0.34,
+                            band(0.08, 0.58),
+                            &white,
+                        )?;
+                        self.tile_text(
+                            dc,
+                            &format!("{percent}%"),
+                            text_font(),
+                            DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                            inner * 0.24,
+                            band(0.56, 0.94),
+                            &soft,
                         )?;
                     }
                     TileFace::Glyph(symbol) => {

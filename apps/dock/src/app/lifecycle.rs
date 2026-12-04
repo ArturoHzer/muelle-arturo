@@ -251,6 +251,7 @@ pub fn run() -> Result<()> {
             usage_visible: Vec::new(),
             usage_ticks: 0,
             bluetooth: None,
+            peripherals: None,
             _bin_watch: BinWatch::register(input, BIN_CHANGED),
             _saver_watch: power::SaverWatch::new(input.0 as isize),
             pin_watch: muelle_shell::pins::watch(visual.0 as isize, PINS_CHANGED),
@@ -435,6 +436,10 @@ pub fn run() -> Result<()> {
         ));
         app.bluetooth =
             crate::bluetooth::Monitor::new(input.0 as isize, super::BLUETOOTH_READY).ok();
+        app.peripherals = Some(crate::peripherals::Monitor::new(
+            input.0 as isize,
+            super::PERIPHERALS_READY,
+        ));
         app.tick_usage(true);
         let _ = WTSRegisterSessionNotification(input, NOTIFY_FOR_THIS_SESSION);
         APP.set(Some(app));

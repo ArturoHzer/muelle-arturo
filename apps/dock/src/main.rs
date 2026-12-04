@@ -30,6 +30,7 @@ mod menubar;
 mod moments;
 mod multi_window_view;
 mod overlays;
+mod peripherals;
 mod recovery;
 mod scene;
 mod shell_work;

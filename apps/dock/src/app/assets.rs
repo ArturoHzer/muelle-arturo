@@ -12,7 +12,7 @@ use crate::{
 
 use super::{
     App, Asset, CLOCK_ID, DESKTOP_ID, GROUP_LABEL_CHARS, Role, START_ID, STATUS_BLUETOOTH_ID,
-    STATUS_ID, STATUS_NET_ID, STATUS_VOLUME_ID, USAGE_ID_PREFIX, WINDOW_TITLE_CHARS,
+    PERIPHERAL_ID_PREFIX, STATUS_ID, STATUS_NET_ID, STATUS_TRAY_ID, STATUS_VOLUME_ID, USAGE_ID_PREFIX, WINDOW_TITLE_CHARS,
     preferences::explorer_id, shorten, window_of,
 };
 
@@ -93,6 +93,13 @@ impl App {
     pub(super) fn bluetooth_changed(&mut self) -> Result<()> {
         self.tiles_key.clear();
         self.tick_tiles()
+    }
+
+    /// Versión de Arturo: llegó una lectura nueva de las baterías.
+    pub(super) fn peripherals_ready(&mut self) -> Result<()> {
+        self.assets
+            .retain(|id, _| !id.starts_with(PERIPHERAL_ID_PREFIX));
+        self.refresh()
     }
 
     fn forget_usage_assets(&mut self) {
@@ -243,7 +250,19 @@ impl App {
                 } else {
                     (state.time.clone(), state.date.clone())
                 };
+                let peripheral = id
+                    .strip_prefix(PERIPHERAL_ID_PREFIX)
+                    .and_then(|index| index.parse::<usize>().ok())
+                    .and_then(|index| self.peripherals.as_ref()?.devices().into_iter().nth(index));
                 let face = match id.as_str() {
+                    _ if peripheral.is_some() => {
+                        let device = peripheral.as_ref();
+                        TileFace::Peripheral {
+                            symbol: device.map_or(glyph::BATTERY, |d| peripheral_glyph(&d.name)),
+                            percent: device.map_or(0, |d| d.percent),
+                        }
+                    }
+                    STATUS_TRAY_ID => TileFace::Glyph(glyph::CHEVRON_UP),
                     CLOCK_ID => TileFace::Clock {
                         time: &time,
                         date: &date,
@@ -264,6 +283,10 @@ impl App {
                     _ => TileFace::Desktop,
                 };
                 let name = match id.as_str() {
+                    _ if peripheral.is_some() => peripheral
+                        .map(|d| format!("{} · {}%", d.name, d.percent))
+                        .unwrap_or_default(),
+                    STATUS_TRAY_ID => "Iconos ocultos".to_owned(),
                     CLOCK_ID => state.long.clone(),
                     STATUS_ID | STATUS_NET_ID | STATUS_VOLUME_ID | STATUS_BLUETOOTH_ID => {
                         state.status_label()
@@ -451,6 +474,18 @@ impl TilesState {
             Some(battery) => format!("{} · Volumen · Batería {battery}", self.network_name),
             None => format!("{} · Volumen", self.network_name),
         }
+    }
+}
+
+/// El dibujo según el nombre que reporta WirelessBattery.
+fn peripheral_glyph(name: &str) -> char {
+    let name = name.to_ascii_lowercase();
+    if name.contains("mouse") {
+        glyph::MOUSE
+    } else if name.contains("keyboard") {
+        glyph::KEYBOARD
+    } else {
+        glyph::BATTERY
     }
 }
 

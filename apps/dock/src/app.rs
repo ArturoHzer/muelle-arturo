@@ -293,11 +293,16 @@ const STATUS_NET_ID: &str = "muelle:status:net";
 const STATUS_VOLUME_ID: &str = "muelle:status:volume";
 const STATUS_BLUETOOTH_ID: &str = "muelle:status:bluetooth";
 const DESKTOP_ID: &str = "muelle:desktop";
+/// Versión de Arturo: la flechita de iconos ocultos y las baterías de
+/// mouse y teclado; empiezan como los de estado y se dibujan igual.
+const STATUS_TRAY_ID: &str = "muelle:status:tray";
+const PERIPHERAL_ID_PREFIX: &str = "muelle:status:peripheral:";
 /// Versión de Arturo: un mosaico de uso por IA, a la izquierda de la barra.
 const USAGE_ID_PREFIX: &str = "muelle:ai:";
 /// Versión de Arturo: el uso de IA y el Bluetooth avisan al dock.
 const USAGE_READY: u32 = WM_APP + 170;
 const BLUETOOTH_READY: u32 = WM_APP + 171;
+const PERIPHERALS_READY: u32 = WM_APP + 172;
 const WINDOW_ID_PREFIX: &str = "muelle:window:";
 const WINDOW_TITLE_CHARS: usize = 40;
 /// Fraction of a thumbnail slot covered by the app badge (see `scene`).
@@ -432,6 +437,8 @@ pub(crate) enum Outside {
     Open(String),
     OpenStart,
     OpenQuickSettings,
+    /// Los iconos ocultos de la bandeja; el punto es donde se abren.
+    HiddenIcons((i32, i32)),
     OpenNotifications,
     Activate(Vec<isize>),
     Minimize(Vec<isize>),
@@ -754,6 +761,8 @@ pub(crate) struct App {
     usage_ticks: u32,
     /// Versión de Arturo: si el Bluetooth está prendido, para la bandeja.
     bluetooth: Option<crate::bluetooth::Monitor>,
+    /// Versión de Arturo: batería del mouse y del teclado.
+    peripherals: Option<crate::peripherals::Monitor>,
     _bin_watch: Option<BinWatch>,
     /// Energy saver on or off: glass follows (see `system::transparency_enabled`).
     _saver_watch: power::SaverWatch,

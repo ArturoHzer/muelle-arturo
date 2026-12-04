@@ -551,6 +551,11 @@ pub(super) unsafe extern "system" fn wndproc(
         }),
         WM_MOUSEACTIVATE => {
             let mouse = ((l.0 >> 16) & 0xFFFF) as u32;
+            // Antes de activar el dock, que es lo que cierra los iconos
+            // ocultos: así el segundo clic en la flechita no los reabre.
+            if mouse == WM_LBUTTONDOWN {
+                muelle_shell::launcher::note_menu_bar_press();
+            }
             let activate = matches!(mouse, WM_LBUTTONDOWN | WM_MBUTTONDOWN)
                 && with_app_value("activación por clic", |app| {
                     Ok(hwnd == app.input && app.activate_for_pointer())
@@ -668,6 +673,7 @@ pub(super) unsafe extern "system" fn wndproc(
         WM_TIMER if w.0 == super::CLOCK_TIMER => with_app("reloj del dock", App::tick_tiles),
         super::USAGE_READY => with_app("uso de IA", App::usage_ready),
         super::BLUETOOTH_READY => with_app("bluetooth", App::bluetooth_changed),
+        super::PERIPHERALS_READY => with_app("periféricos", App::peripherals_ready),
         WM_TIMER if w.0 == BIN_TIMER => {
             // SAFETY: `hwnd` is this live window on its owning UI thread.
             unsafe {

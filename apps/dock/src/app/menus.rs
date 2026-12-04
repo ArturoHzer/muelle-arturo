@@ -41,6 +41,7 @@ pub(super) fn run_outside(outside: Outside) {
         Outside::OpenWeatherSettings => submit(ShellAction::WeatherSettings),
         Outside::OpenStart => launcher::open_start_menu(),
         Outside::OpenQuickSettings => launcher::open_quick_settings(),
+        Outside::HiddenIcons(anchor) => launcher::toggle_hidden_icons(anchor),
         Outside::OpenNotifications => launcher::open_notifications(),
         Outside::Activate(windows) => launcher::activate(&windows),
         Outside::Minimize(windows) => launcher::minimize(&windows),
@@ -519,7 +520,7 @@ impl App {
             }
             CMD_OPEN if role == Role::Start => Some(Outside::OpenStart),
             CMD_OPEN if role == Role::Clock => Some(Outside::OpenNotifications),
-            CMD_OPEN if role == Role::Status => Some(Outside::OpenQuickSettings),
+            CMD_OPEN if role == Role::Status => Some(self.status_action(&id)),
             CMD_OPEN if role == Role::Desktop => Some(Outside::ShowDesktop),
             CMD_OPEN if role == Role::Usage => {
                 if let Some(usage) = &mut self.usage {

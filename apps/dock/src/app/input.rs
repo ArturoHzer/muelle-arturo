@@ -341,7 +341,7 @@ impl App {
             Role::Shortcuts => self.folder_menu(id)?,
             Role::Folder | Role::Trash => Some(Outside::Open(id)),
             Role::Clock => Some(Outside::OpenNotifications),
-            Role::Status => Some(Outside::OpenQuickSettings),
+            Role::Status => Some(self.status_action(&id)),
             Role::Desktop => Some(Outside::ShowDesktop),
             Role::Usage => {
                 if let Some(usage) = &mut self.usage {
@@ -350,6 +350,22 @@ impl App {
                 None
             }
         })
+    }
+
+    /// Versión de Arturo: la flechita abre los iconos ocultos sobre la barra;
+    /// el resto de la bandeja, los ajustes rápidos.
+    pub(super) fn status_action(&self, id: &str) -> Outside {
+        let mut point = POINT::default();
+        // SAFETY: Read-only query with a live point buffer.
+        match &self.stage {
+            Some(stage)
+                if id == super::STATUS_TRAY_ID
+                    && unsafe { GetCursorPos(&mut point) }.is_ok() =>
+            {
+                Outside::HiddenIcons((point.x, stage.rest_zone.top))
+            }
+            _ => Outside::OpenQuickSettings,
+        }
     }
 
     /// What clicking the app `id` does, in the dock or in an unfolded group:

@@ -88,6 +88,7 @@ impl Fixture {
             usage_visible: Vec::new(),
             usage_ticks: 0,
             bluetooth: None,
+            peripherals: None,
             _bin_watch: None,
             _saver_watch: power::SaverWatch::new(input.0 as isize),
             pin_watch: None,

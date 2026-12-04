@@ -285,7 +285,7 @@ const HIDDEN_ICONS_FOCUS_WAIT: Duration = Duration::from_millis(800);
 /// How long the flyout is kept under the arrow while Windows finishes
 /// opening it (it may place it again during its animation).
 const HIDDEN_ICONS_HOLD: Duration = Duration::from_millis(1200);
-/// Space between the menu bar and the flyout, in physical pixels.
+/// Space between the bar and the flyout, in physical pixels.
 const HIDDEN_ICONS_GAP: i32 = 6;
 /// The hidden-icons flyout: Windows 11, then Windows 10.
 const OVERFLOW_CLASSES: [PCWSTR; 2] = [
@@ -301,8 +301,9 @@ const OVERFLOW_CLASSES: [PCWSTR; 2] = [
 /// stays invisible while Muelle runs; only its flyout shows.
 ///
 /// Windows opens the flyout at the bottom of the screen, above where the
-/// taskbar would be, so it is then moved under the arrow that opened it:
-/// `anchor` is the arrow's centre and the bottom of the menu bar.
+/// taskbar would be, so it is then moved next to the arrow that opened it:
+/// `anchor` is the arrow's centre and the bar's edge facing the screen. A bar
+/// in the lower half gets the flyout above it, any other one below.
 ///
 /// A second click closes it, as with the taskbar's own button. Win+B with the
 /// flyout open would instead move the focus, and the pointer, to its first
@@ -408,7 +409,15 @@ fn open_overflow() -> Option<HWND> {
     })
 }
 
-/// Moves `flyout` (keeping its size) so it hangs centred under `anchor`,
+fn flyout_top(anchor: i32, height: i32, (screen_top, screen_bottom): (i32, i32)) -> i32 {
+    if anchor > screen_top + (screen_bottom - screen_top) / 2 {
+        anchor - HIDDEN_ICONS_GAP - height
+    } else {
+        anchor + HIDDEN_ICONS_GAP
+    }
+}
+
+/// Moves `flyout` (keeping its size) so it sits centred by `anchor`,
 /// inside the primary monitor. Does nothing once it is there.
 fn keep_under(flyout: HWND, (center, top): (i32, i32)) {
     let Some(monitor) = crate::system::primary_monitor() else {
@@ -425,7 +434,7 @@ fn keep_under(flyout: HWND, (center, top): (i32, i32)) {
         screen.left + HIDDEN_ICONS_GAP,
         (screen.right - HIDDEN_ICONS_GAP - width).max(screen.left),
     );
-    let top = top + HIDDEN_ICONS_GAP;
+    let top = flyout_top(top, rect.bottom - rect.top, (screen.top, screen.bottom));
     if (rect.left, rect.top) == (left, top) {
         return;
     }
@@ -604,6 +613,14 @@ pub fn minimize(windows: &[isize]) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hidden_icons_flyout_opens_toward_the_middle_of_the_screen() {
+        let screen = (0, 1080);
+        let gap = super::HIDDEN_ICONS_GAP;
+        assert_eq!(super::flyout_top(1030, 200, screen), 1030 - gap - 200);
+        assert_eq!(super::flyout_top(30, 200, screen), 30 + gap);
+    }
+
     use super::*;
     use windows::{
         Win32::UI::WindowsAndMessaging::{

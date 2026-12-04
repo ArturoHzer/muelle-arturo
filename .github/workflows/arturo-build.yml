@@ -14,6 +14,8 @@ jobs:
       - run: cargo test -p muelle usage
       - run: cargo test -p muelle weather::placement
       - run: cargo test -p muelle explorer
+      - run: cargo test -p muelle peripherals
+      - run: cargo test -p muelle-shell hidden_icons_flyout
       - run: cargo build --release -p muelle
       - uses: actions/upload-artifact@v4
         with:
