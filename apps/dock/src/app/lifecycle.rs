@@ -429,7 +429,10 @@ pub fn run() -> Result<()> {
         // Versión de Arturo: el reloj del dock se revisa cada pocos segundos.
         SetTimer(Some(input), super::CLOCK_TIMER, super::CLOCK_TICK_MS, None);
         // Versión de Arturo: uso de IA y Bluetooth para la barra tipo Windows.
-        app.usage = Some(crate::usage::Monitor::new(input.0 as isize, super::USAGE_READY));
+        app.usage = Some(crate::usage::Monitor::new(
+            input.0 as isize,
+            super::USAGE_READY,
+        ));
         app.bluetooth =
             crate::bluetooth::Monitor::new(input.0 as isize, super::BLUETOOTH_READY).ok();
         app.tick_usage(true);

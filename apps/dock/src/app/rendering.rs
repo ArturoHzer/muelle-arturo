@@ -22,8 +22,7 @@ use super::{
     App, BADGE_CORNER, BOUNCE_HEIGHT, CLOCK_ID, DESKTOP_ID, ENTER_HALO, Entry, FLOAT_MARGIN,
     LABEL_ROOM, LEAVE_HALO, RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role,
     SHADOW_ROOM, SIDE_LABEL_MAX, START_ID, STATUS_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER,
-    USAGE_ID_PREFIX,
-    place, window_id, window_of,
+    USAGE_ID_PREFIX, place, window_id, window_of,
 };
 
 /// One geometry source for every edge; the gap is already DPI-scaled by the caller.
@@ -275,15 +274,34 @@ impl App {
             screen_width
         };
         let kinds: Vec<ItemKind> = key.entries.iter().map(|entry| entry.kind).collect();
+        // Barra completa tipo Windows: IA a la izquierda, apps al centro y
+        // bandeja a la derecha, de orilla a orilla y pegada abajo.
+        let taskbar = self.taskbar_mode() && edge == DockEdge::Bottom;
+        let tray_left = key
+            .entries
+            .iter()
+            .take_while(|entry| entry.role == Role::Usage)
+            .count();
+        let tray_right = key
+            .entries
+            .iter()
+            .position(|entry| matches!(entry.role, Role::Status | Role::Clock | Role::Desktop))
+            .unwrap_or(key.entries.len())
+            .max(tray_left);
         let make_layout = |metrics: &Metrics| {
             let mut dock = layout(&kinds, metrics);
-            if key.weather {
+            if key.weather && !taskbar {
                 crate::weather::reserve(&mut dock, metrics, edge);
             }
             dock
         };
         let mut dock = make_layout(&metrics);
-        let available = (length_room - 2.0 * px(FLOAT_MARGIN)).max(1.0);
+        let available = if taskbar {
+            // El clima y la separación entre grupos también caben.
+            (length_room - crate::weather::width(&metrics, edge) - 6.0 * metrics.gap).max(1.0)
+        } else {
+            (length_room - 2.0 * px(FLOAT_MARGIN)).max(1.0)
+        };
         // A side dock often fills the height. Magnified, it spreads by up to
         // half its growth past each end, which would put the first icon
         // under the menu bar and the last off screen: room is kept for it.
@@ -303,8 +321,23 @@ impl App {
             metrics = metrics.scaled(available / (dock.width + spread));
             dock = make_layout(&metrics);
         }
+        if taskbar {
+            let widget = if key.weather {
+                crate::weather::width(&metrics, edge)
+            } else {
+                0.0
+            };
+            muelle_core::layout::spread(
+                &mut dock,
+                &metrics,
+                screen_width,
+                tray_left,
+                tray_right,
+                widget,
+            );
+        }
         dock.width = dock.width.round();
-        if !key.weather {
+        if !key.weather || taskbar {
             dock.elastic_width = dock.width;
         }
         dock.height = dock.height.round();
@@ -327,7 +360,11 @@ impl App {
 
         // Position relative to the screen, not the work area; the work area
         // already excludes the strip reserved by the dock.
-        let margin = px(key.edge_gap as f32);
+        let margin = if taskbar {
+            0.0
+        } else {
+            px(key.edge_gap as f32)
+        };
         let (dock_x, dock_y) = dock_origin(
             screen,
             edge,

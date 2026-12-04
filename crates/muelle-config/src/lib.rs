@@ -1600,7 +1600,11 @@ mod tests {
     fn load_should_read_files_written_before_camel_case_keys() {
         let path = scratch("legacy-keys");
         save(&path, &Config::default()).ok();
-        fs::write(&path, r#"{"version":1,"pinned":["a"],"auto_hide":true,"taskbarLayout":false}"#).ok();
+        fs::write(
+            &path,
+            r#"{"version":1,"pinned":["a"],"auto_hide":true,"taskbarLayout":false}"#,
+        )
+        .ok();
         let loaded = load(&path).ok().flatten();
         assert_eq!(loaded.map(|config| config.auto_hide), Some(true));
     }

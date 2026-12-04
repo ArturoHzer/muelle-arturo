@@ -173,8 +173,10 @@ impl Gfx {
                             None,
                         );
                         if let Some(percent) = percent {
-                            let color = dc
-                                .CreateSolidColorBrush(&rgb(accent.0, accent.1, accent.2, 1.0), None)?;
+                            let color = dc.CreateSolidColorBrush(
+                                &rgb(accent.0, accent.1, accent.2, 1.0),
+                                None,
+                            )?;
                             const STEPS: usize = 90;
                             let steps = usize::from((*percent).min(100)) * STEPS / 100;
                             for index in 0..steps {

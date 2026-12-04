@@ -17,6 +17,11 @@ fn length(icon: f32, edge: DockEdge) -> f32 {
 
 /// Reserve space before fitting/centering the Dock. No artificial app slot is
 /// inserted, so previews, pinning, keyboard selection and drag IDs stay intact.
+/// Ancho del clima cuando el dock es barra completa (lo acomoda `spread`).
+pub fn width(metrics: &Metrics, edge: DockEdge) -> f32 {
+    length(metrics.icon, edge)
+}
+
 pub fn reserve(layout: &mut Layout, metrics: &Metrics, edge: DockEdge) {
     layout.width += length(metrics.icon, edge)
         + if layout.slots.is_empty() {
@@ -40,7 +45,9 @@ pub fn place(
     }
     let padding = (layout.height - icon) / 2.0;
     let rect = frame.rect(Rect {
-        x: right - padding - length(icon, frame.edge),
+        x: layout
+            .widget_x
+            .unwrap_or(right - padding - length(icon, frame.edge)),
         y: padding,
         width: length(icon, frame.edge),
         height: icon,

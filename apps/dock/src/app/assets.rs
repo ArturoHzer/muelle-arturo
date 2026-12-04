@@ -12,8 +12,7 @@ use crate::{
 
 use super::{
     App, Asset, CLOCK_ID, DESKTOP_ID, GROUP_LABEL_CHARS, Role, START_ID, STATUS_ID,
-    USAGE_ID_PREFIX,
-    WINDOW_TITLE_CHARS, preferences::explorer_id, shorten, window_of,
+    USAGE_ID_PREFIX, WINDOW_TITLE_CHARS, preferences::explorer_id, shorten, window_of,
 };
 
 impl App {
@@ -27,7 +26,10 @@ impl App {
         if !(self.config.show_clock || self.config.show_status) {
             return Ok(());
         }
-        let bluetooth = self.bluetooth.as_ref().is_some_and(crate::bluetooth::Monitor::is_on);
+        let bluetooth = self
+            .bluetooth
+            .as_ref()
+            .is_some_and(crate::bluetooth::Monitor::is_on);
         let key = format!("{}|{bluetooth}", TilesState::now().key());
         if key == self.tiles_key {
             return Ok(());
@@ -446,5 +448,9 @@ fn usage_accent(provider: crate::usage::Provider) -> (f32, f32, f32) {
         Provider::Gemini => (111, 146, 255),
         Provider::Zai => (79, 110, 247),
     };
-    (f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0)
+    (
+        f32::from(r) / 255.0,
+        f32::from(g) / 255.0,
+        f32::from(b) / 255.0,
+    )
 }

@@ -116,7 +116,14 @@ pub fn layout(items: &[ItemKind], metrics: &Metrics) -> Layout {
 /// Windows. `slots[..left]` se pegan a la izquierda (seguidos de `widget`
 /// píxeles para el clima, si lo hay), `slots[right..]` a la derecha y lo de
 /// en medio queda centrado.
-pub fn spread(layout: &mut Layout, metrics: &Metrics, total: f32, left: usize, right: usize, widget: f32) {
+pub fn spread(
+    layout: &mut Layout,
+    metrics: &Metrics,
+    total: f32,
+    left: usize,
+    right: usize,
+    widget: f32,
+) {
     let n = layout.slots.len();
     let (left, right) = (left.min(n), right.clamp(left.min(n), n));
     let pad = metrics.padding;
@@ -170,6 +177,20 @@ fn slot_width(kind: ItemKind, m: &Metrics) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn spread_sends_groups_to_edges_and_center() {
+        let m = Metrics::DEFAULT;
+        let kinds = [ItemKind::Icon; 5];
+        let mut l = layout(&kinds, &m);
+        spread(&mut l, &m, 1000.0, 1, 4, 50.0);
+        assert_eq!(l.width, 1000.0);
+        assert_eq!(l.slots[0].rect.x, m.padding);
+        assert_eq!(l.widget_x, Some(m.padding + m.icon + m.gap));
+        let mid = (l.slots[1].rect.x + l.slots[3].rect.x + m.icon) / 2.0;
+        assert!((mid - 500.0).abs() < 0.01);
+        assert!((l.slots[4].rect.x + m.icon - (1000.0 - m.padding)).abs() < 0.01);
+    }
+
     use super::*;
 
     const M: Metrics = Metrics::DEFAULT;
