@@ -114,9 +114,12 @@ impl App {
         // Versión de Arturo: al final, como en la barra de Windows: bandeja,
         // reloj y mostrar escritorio, en su propia sección.
         if self.config.show_status || self.config.show_clock || self.config.show_desktop {
-            // En la barra tipo Windows van solos a la derecha, sin divisor.
+            // En la barra tipo Windows van solos a la derecha, sin divisor,
+            // ni siquiera el que quedó suelto al ocultar Descargas y Papelera.
             if !self.taskbar_mode() {
                 entries.push(separator());
+            } else if entries.last().is_some_and(|e| e.kind == ItemKind::Separator) {
+                entries.pop();
             }
             if self.config.show_status && self.taskbar_mode() {
                 // Cada símbolo en su espacio, como en la bandeja de Windows.
@@ -410,7 +413,9 @@ impl App {
         let strip = if self.config.hides_automatically() {
             0
         } else {
-            (dock.height + margin + px(FLOAT_MARGIN)) as i32
+            // La barra completa va pegada a las ventanas, sin aire arriba.
+            let air = if taskbar { 0.0 } else { px(FLOAT_MARGIN) };
+            (dock.height + margin + air) as i32
         };
         // The resting dock's box on screen: across the edge it is as deep as
         // the layout is tall.
