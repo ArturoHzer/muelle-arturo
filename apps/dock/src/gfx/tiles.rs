@@ -44,6 +44,8 @@ pub(crate) enum TileFace<'a> {
     },
     /// Mostrar escritorio.
     Desktop,
+    /// Un solo símbolo grande (red, volumen o Bluetooth en la barra completa).
+    Glyph(char),
 }
 
 /// Glifos de Segoe Fluent Icons (los mismos puntos en Segoe MDL2 Assets).
@@ -88,8 +90,8 @@ impl Gfx {
                             time,
                             text_font(),
                             DWRITE_FONT_WEIGHT_NORMAL,
-                            inner * 0.33,
-                            band(0.10, 0.54),
+                            inner * 0.37,
+                            band(0.04, 0.56),
                             &white,
                         )?;
                         self.tile_text(
@@ -97,8 +99,8 @@ impl Gfx {
                             date,
                             text_font(),
                             DWRITE_FONT_WEIGHT_NORMAL,
-                            inner * 0.25,
-                            band(0.50, 0.88),
+                            inner * 0.27,
+                            band(0.52, 0.94),
                             &soft,
                         )?;
                     }
@@ -222,6 +224,18 @@ impl Gfx {
                                 &white,
                             )?;
                         }
+                    }
+                    TileFace::Glyph(symbol) => {
+                        let text: String = [*symbol].iter().collect();
+                        self.tile_text(
+                            dc,
+                            &text,
+                            icon_font(),
+                            DWRITE_FONT_WEIGHT_NORMAL,
+                            inner * 0.44,
+                            band(0.0, 1.0),
+                            &white,
+                        )?;
                     }
                     TileFace::Desktop => {
                         let text: String = [glyph::DESKTOP].iter().collect();

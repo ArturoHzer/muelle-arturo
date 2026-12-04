@@ -11,8 +11,9 @@ use crate::{
 };
 
 use super::{
-    App, Asset, CLOCK_ID, DESKTOP_ID, GROUP_LABEL_CHARS, Role, START_ID, STATUS_ID,
-    USAGE_ID_PREFIX, WINDOW_TITLE_CHARS, preferences::explorer_id, shorten, window_of,
+    App, Asset, CLOCK_ID, DESKTOP_ID, GROUP_LABEL_CHARS, Role, START_ID, STATUS_BLUETOOTH_ID,
+    STATUS_ID, STATUS_NET_ID, STATUS_VOLUME_ID, USAGE_ID_PREFIX, WINDOW_TITLE_CHARS,
+    preferences::explorer_id, shorten, window_of,
 };
 
 impl App {
@@ -37,6 +38,9 @@ impl App {
         self.tiles_key = key;
         self.assets.remove(CLOCK_ID);
         self.assets.remove(STATUS_ID);
+        self.assets.remove(STATUS_NET_ID);
+        self.assets.remove(STATUS_VOLUME_ID);
+        self.assets.remove(STATUS_BLUETOOTH_ID);
         self.refresh()
     }
 
@@ -226,7 +230,7 @@ impl App {
                 continue;
             }
             // Versión de Arturo: reloj, estado y escritorio se dibujan aquí.
-            if id == CLOCK_ID || id == STATUS_ID || id == DESKTOP_ID {
+            if id == CLOCK_ID || id.starts_with(STATUS_ID) || id == DESKTOP_ID {
                 if self.assets.contains_key(id) {
                     continue;
                 }
@@ -245,11 +249,16 @@ impl App {
                             .is_some_and(crate::bluetooth::Monitor::is_on),
                         battery: state.battery.as_deref(),
                     },
+                    STATUS_NET_ID => TileFace::Glyph(state.network),
+                    STATUS_VOLUME_ID => TileFace::Glyph(glyph::VOLUME),
+                    STATUS_BLUETOOTH_ID => TileFace::Glyph(glyph::BLUETOOTH),
                     _ => TileFace::Desktop,
                 };
                 let name = match id.as_str() {
                     CLOCK_ID => state.long.clone(),
-                    STATUS_ID => state.status_label(),
+                    STATUS_ID | STATUS_NET_ID | STATUS_VOLUME_ID | STATUS_BLUETOOTH_ID => {
+                        state.status_label()
+                    }
                     _ => desktop_label().to_owned(),
                 };
                 let icon = self

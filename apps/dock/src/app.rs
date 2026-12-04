@@ -289,6 +289,9 @@ const START_ID: &str = "muelle:start";
 /// Versión de Arturo: los mosaicos estilo barra de Windows al final del dock.
 const CLOCK_ID: &str = "muelle:clock";
 const STATUS_ID: &str = "muelle:status";
+const STATUS_NET_ID: &str = "muelle:status:net";
+const STATUS_VOLUME_ID: &str = "muelle:status:volume";
+const STATUS_BLUETOOTH_ID: &str = "muelle:status:bluetooth";
 const DESKTOP_ID: &str = "muelle:desktop";
 /// Versión de Arturo: un mosaico de uso por IA, a la izquierda de la barra.
 const USAGE_ID_PREFIX: &str = "muelle:ai:";

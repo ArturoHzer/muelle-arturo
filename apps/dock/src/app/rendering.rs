@@ -21,8 +21,9 @@ use crate::scene::{Drag, Frame, Scene, SceneInput, SlotContent, Theme};
 use super::{
     App, BADGE_CORNER, BOUNCE_HEIGHT, CLOCK_ID, DESKTOP_ID, ENTER_HALO, Entry, FLOAT_MARGIN,
     LABEL_ROOM, LEAVE_HALO, RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role,
-    SHADOW_ROOM, SIDE_LABEL_MAX, START_ID, STATUS_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER,
-    USAGE_ID_PREFIX, place, window_id, window_of,
+    SHADOW_ROOM, SIDE_LABEL_MAX, START_ID, STATUS_BLUETOOTH_ID, STATUS_ID, STATUS_NET_ID,
+    STATUS_VOLUME_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER, USAGE_ID_PREFIX, place,
+    window_id, window_of,
 };
 
 /// One geometry source for every edge; the gap is already DPI-scaled by the caller.
@@ -117,7 +118,18 @@ impl App {
             if !self.taskbar_mode() {
                 entries.push(separator());
             }
-            if self.config.show_status {
+            if self.config.show_status && self.taskbar_mode() {
+                // Cada símbolo en su espacio, como en la bandeja de Windows.
+                entries.push(icon(STATUS_NET_ID, Role::Status, false));
+                entries.push(icon(STATUS_VOLUME_ID, Role::Status, false));
+                if self
+                    .bluetooth
+                    .as_ref()
+                    .is_some_and(crate::bluetooth::Monitor::is_on)
+                {
+                    entries.push(icon(STATUS_BLUETOOTH_ID, Role::Status, false));
+                }
+            } else if self.config.show_status {
                 entries.push(icon(STATUS_ID, Role::Status, false));
             }
             if self.config.show_clock {
