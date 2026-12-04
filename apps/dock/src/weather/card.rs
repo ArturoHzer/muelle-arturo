@@ -300,8 +300,9 @@ fn flat_surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
     let x = side + 8.0 * u;
     let room = (width - x).max(1.0);
     let degrees = with_unit(key, model);
-    for (text, y, opacity) in [(degrees.as_str(), 6.0, 1.0), (model.title.as_str(), 25.0, 0.82)] {
-        let brush = gfx.text_brush_fitted(text, u, 13.5, false, Ink::Light, room)?;
+    // Misma letra y renglones que el reloj de la barra.
+    for (text, y, opacity) in [(degrees.as_str(), 2.5, 1.0), (model.title.as_str(), 23.5, 0.9)] {
+        let brush = gfx.text_brush_fitted(text, u, 16.5, false, Ink::Light, room)?;
         label(gfx, &root, brush, x, y * u, opacity)?;
     }
     Ok(root)

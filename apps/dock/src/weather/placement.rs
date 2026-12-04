@@ -24,7 +24,7 @@ pub fn width(metrics: &Metrics) -> f32 {
     metrics.icon * BAR_LENGTH
 }
 
-const BAR_LENGTH: f32 = 3.6;
+const BAR_LENGTH: f32 = 4.5;
 
 pub fn reserve(layout: &mut Layout, metrics: &Metrics, edge: DockEdge) {
     layout.width += length(metrics.icon, edge)
