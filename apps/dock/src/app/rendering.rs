@@ -225,7 +225,18 @@ impl App {
             .dock_monitor()
             .context("no se pudo consultar el monitor del dock")?;
         let edge = self.position();
+        let usage = self.usage.as_ref().map(crate::usage::Monitor::snapshot);
+        let percents = usage.map_or_else(Vec::new, |usage| {
+            self.usage_visible
+                .iter()
+                .map(|&provider| {
+                    let windows = &usage.get(provider).windows;
+                    windows.iter().map(|window| window.used_percent).collect()
+                })
+                .collect()
+        });
         let key = StageKey {
+            tiles: (self.tiles_key.clone(), percents),
             edge_gap: self.config.dock_edge_gap,
             screen: monitor.screen,
             edge,

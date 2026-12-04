@@ -584,6 +584,9 @@ struct Bounce {
 /// State that determines the scene; recomposition is unnecessary if it is unchanged.
 #[derive(PartialEq)]
 struct StageKey {
+    /// Versión de Arturo: lo que pintan el reloj, la bandeja y las IA. Sin
+    /// esto sus mosaicos nuevos no llegan a pantalla.
+    tiles: (String, Vec<Vec<u8>>),
     edge_gap: u32,
     screen: RECT,
     /// The screen edge the dock sits on.
