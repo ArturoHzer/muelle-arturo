@@ -73,6 +73,12 @@ pub struct Config {
     pub show_start: bool,
     pub show_trash: bool,
     pub show_downloads: bool,
+    /// Versión de Arturo: reloj y fecha al final del dock, como la barra de Windows.
+    pub show_clock: bool,
+    /// Versión de Arturo: Wi-Fi, volumen y batería en el dock.
+    pub show_status: bool,
+    /// Versión de Arturo: botón de mostrar escritorio en la esquina del dock.
+    pub show_desktop: bool,
     /// Keep Explorer pinned; otherwise it appears only while its windows are open.
     pub pin_explorer: bool,
     /// Genie effect when minimizing. On by default; while enabled, the dock
@@ -548,7 +554,8 @@ impl Default for Config {
             recent: Vec::new(),
             taskbar_pins: None,
             auto_hide: false,
-            smart_hide: true,
+            // Versión de Arturo: el dock nunca desaparece.
+            smart_hide: false,
             icon_size: 48,
             dock_monitor: None,
             dock_edge_gap: 8,
@@ -559,6 +566,9 @@ impl Default for Config {
             show_start: true,
             show_trash: true,
             show_downloads: true,
+            show_clock: true,
+            show_status: true,
+            show_desktop: true,
             pin_explorer: true,
             magnified_size: 77,
             genie: true,
@@ -893,10 +903,10 @@ mod tests {
     }
 
     #[test]
-    fn new_installs_use_intelligent_hiding_and_existing_modes_are_preserved()
+    fn new_installs_stay_visible_and_existing_modes_are_preserved()
     -> Result<(), serde_json::Error> {
         let fresh = Config::default();
-        assert!(!fresh.auto_hide && fresh.smart_hide);
+        assert!(!fresh.auto_hide && !fresh.smart_hide);
         let round_trip: Config = serde_json::from_str(&serde_json::to_string(&fresh)?)?;
         assert_eq!(round_trip, fresh);
         for (json, auto, smart) in [

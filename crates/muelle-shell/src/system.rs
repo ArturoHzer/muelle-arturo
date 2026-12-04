@@ -347,6 +347,33 @@ pub fn battery() -> Option<Battery> {
         })
 }
 
+/// Versión de Arturo: la hora ("18:40") y la fecha corta ("jue 3") para el
+/// reloj del dock, en el formato regional del usuario.
+#[must_use]
+pub fn dock_clock() -> (String, String) {
+    use windows::Win32::Globalization::{GetDateFormatEx, GetTimeFormatEx, TIME_NOSECONDS};
+    let mut date = [0u16; 64];
+    let mut time = [0u16; 32];
+    // SAFETY: Los búferes viven durante las llamadas, que devuelven la
+    // longitud escrita con el terminador (0 si fallan).
+    let (date_len, time_len) = unsafe {
+        (
+            GetDateFormatEx(
+                None,
+                Default::default(),
+                None,
+                w!("ddd d"),
+                Some(&mut date),
+                None,
+            ),
+            GetTimeFormatEx(None, TIME_NOSECONDS, None, None, Some(&mut time)),
+        )
+    };
+    let text =
+        |buffer: &[u16], len: i32| String::from_utf16_lossy(&buffer[..(len - 1).max(0) as usize]);
+    (text(&time, time_len), text(&date, date_len))
+}
+
 /// Current date and time in the regional format of the user, e.g. "vie 13 nov  19:42".
 #[must_use]
 pub fn clock_text() -> String {

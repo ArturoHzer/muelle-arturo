@@ -246,6 +246,7 @@ pub fn run() -> Result<()> {
             icons: Visuals::new(visual, ASSETS_READY)?,
             downloads: downloads_folder(),
             bin_full: false,
+            tiles_key: String::new(),
             _bin_watch: BinWatch::register(input, BIN_CHANGED),
             _saver_watch: power::SaverWatch::new(input.0 as isize),
             pin_watch: muelle_shell::pins::watch(visual.0 as isize, PINS_CHANGED),
@@ -421,6 +422,8 @@ pub fn run() -> Result<()> {
         // The day's greeting, or a new version's celebration; and again
         // after an unlock (see `on_session_change`).
         app.arm_welcome();
+        // Versión de Arturo: el reloj del dock se revisa cada pocos segundos.
+        SetTimer(Some(input), super::CLOCK_TIMER, super::CLOCK_TICK_MS, None);
         let _ = WTSRegisterSessionNotification(input, NOTIFY_FOR_THIS_SESSION);
         APP.set(Some(app));
     }
@@ -465,6 +468,10 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
+/// Versión personalizada: la actualización automática instalaría la oficial
+/// encima y borraría los cambios.
+const PERSONAL_BUILD: bool = true;
+
 impl App {
     /// Aims the update timer at the next look: a day after the last one,
     /// which survives restarts, and never sooner than two minutes after the
@@ -472,7 +479,8 @@ impl App {
     pub(super) fn schedule_update(&self) {
         // SAFETY: Timers on our own window; setting one again replaces it.
         unsafe {
-            if !self.config.check_updates || !self.config.auto_update {
+            // Versión de Arturo: nunca se actualiza sola, para no borrar los cambios.
+            if PERSONAL_BUILD || !self.config.check_updates || !self.config.auto_update {
                 let _ = KillTimer(Some(self.input), UPDATE_TIMER);
                 return;
             }
@@ -499,7 +507,8 @@ impl App {
         unsafe {
             let _ = KillTimer(Some(self.input), UPDATE_TIMER);
         }
-        if !self.config.check_updates || !self.config.auto_update {
+        // Versión de Arturo: nunca se actualiza sola, para no borrar los cambios.
+        if PERSONAL_BUILD || !self.config.check_updates || !self.config.auto_update {
             return;
         }
         // Installing restarts the dock: not in the middle of a game.

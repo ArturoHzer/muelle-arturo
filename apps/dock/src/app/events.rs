@@ -665,6 +665,7 @@ pub(super) unsafe extern "system" fn wndproc(
             // SAFETY: `hwnd` is our window; scheduling the same timer resets it.
             unsafe { SetTimer(Some(hwnd), REFRESH_TIMER, REFRESH_DELAY_MS, None) };
         }
+        WM_TIMER if w.0 == super::CLOCK_TIMER => with_app("reloj del dock", App::tick_tiles),
         WM_TIMER if w.0 == BIN_TIMER => {
             // SAFETY: `hwnd` is this live window on its owning UI thread.
             unsafe {

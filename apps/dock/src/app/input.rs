@@ -334,6 +334,9 @@ impl App {
             Role::Window => window_of(&id).and_then(|hwnd| self.activating(vec![hwnd])),
             Role::Shortcuts => self.folder_menu(id)?,
             Role::Folder | Role::Trash => Some(Outside::Open(id)),
+            Role::Clock => Some(Outside::OpenNotifications),
+            Role::Status => Some(Outside::OpenQuickSettings),
+            Role::Desktop => Some(Outside::ShowDesktop),
         })
     }
 

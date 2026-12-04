@@ -226,9 +226,14 @@ impl App {
                 folder: id,
             },
             // The user arranges the shortcuts folder in Explorer.
-            Role::App | Role::Group | Role::Start | Role::Window | Role::Shortcuts => {
-                DropAction::Nothing
-            }
+            Role::App
+            | Role::Group
+            | Role::Start
+            | Role::Window
+            | Role::Shortcuts
+            | Role::Clock
+            | Role::Status
+            | Role::Desktop => DropAction::Nothing,
         }
     }
 

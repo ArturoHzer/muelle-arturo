@@ -10,6 +10,10 @@ pub(crate) mod fitness;
 mod startup_tests;
 #[path = "gfx/weather.rs"]
 mod weather;
+// Versión de Arturo: mosaicos de reloj, estado y escritorio.
+#[path = "gfx/tiles.rs"]
+mod tiles;
+pub(crate) use tiles::{TileFace, glyph as tiles_glyph};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WeatherGlyph {
     Sun,

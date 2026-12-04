@@ -4,14 +4,33 @@ use anyhow::Result;
 use muelle_core::frame::DockEdge;
 use muelle_shell::{icons::IconImage, recycle_bin, tracker};
 
-use crate::{assets::fallback_name, strings::text};
+use crate::{
+    assets::fallback_name,
+    gfx::{TileFace, tiles_glyph as glyph},
+    strings::text,
+};
 
 use super::{
-    App, Asset, GROUP_LABEL_CHARS, Role, START_ID, WINDOW_TITLE_CHARS, preferences::explorer_id,
-    shorten, window_of,
+    App, Asset, CLOCK_ID, DESKTOP_ID, GROUP_LABEL_CHARS, Role, START_ID, STATUS_ID,
+    WINDOW_TITLE_CHARS, preferences::explorer_id, shorten, window_of,
 };
 
 impl App {
+    /// Versión de Arturo: vuelve a dibujar el reloj y el estado cuando cambian.
+    pub(super) fn tick_tiles(&mut self) -> Result<()> {
+        if !(self.config.show_clock || self.config.show_status) {
+            return Ok(());
+        }
+        let key = TilesState::now().key();
+        if key == self.tiles_key {
+            return Ok(());
+        }
+        self.tiles_key = key;
+        self.assets.remove(CLOCK_ID);
+        self.assets.remove(STATUS_ID);
+        self.refresh()
+    }
+
     /// `wanted` is the pixel side icons are drawn at: their magnified size.
     pub(super) fn prepare_assets(
         &mut self,
@@ -92,6 +111,45 @@ impl App {
                         icon,
                         label,
                         drawn_for: entry.members.clone(),
+                    },
+                );
+                continue;
+            }
+            // Versión de Arturo: reloj, estado y escritorio se dibujan aquí.
+            if id == CLOCK_ID || id == STATUS_ID || id == DESKTOP_ID {
+                if self.assets.contains_key(id) {
+                    continue;
+                }
+                let state = TilesState::now();
+                let face = match id.as_str() {
+                    CLOCK_ID => TileFace::Clock {
+                        time: &state.time,
+                        date: &state.date,
+                    },
+                    STATUS_ID => TileFace::Status {
+                        network: state.network,
+                        volume: glyph::VOLUME,
+                        battery: state.battery.as_deref(),
+                    },
+                    _ => TileFace::Desktop,
+                };
+                let name = match id.as_str() {
+                    CLOCK_ID => state.long.clone(),
+                    STATUS_ID => state.status_label(),
+                    _ => desktop_label().to_owned(),
+                };
+                let icon = self
+                    .gfx
+                    .tile_brush(wanted, &face)
+                    .inspect_err(|error| eprintln!("muelle: mosaico `{id}`: {error:#}"))
+                    .ok();
+                let label = self.gfx.label_brush(&name, scale, light, edge).ok();
+                self.assets.insert(
+                    id.clone(),
+                    Asset {
+                        icon,
+                        label,
+                        drawn_for: Vec::new(),
                     },
                 );
                 continue;
@@ -204,4 +262,64 @@ impl App {
         self.refresh()?;
         self.update_menu_bar_app()
     }
+}
+
+/// Versión de Arturo: lo que muestran los mosaicos en este momento.
+pub(super) struct TilesState {
+    pub time: String,
+    pub date: String,
+    /// Fecha y hora completas, para la etiqueta al pasar el mouse.
+    pub long: String,
+    pub network: char,
+    network_name: &'static str,
+    pub battery: Option<String>,
+}
+
+impl TilesState {
+    pub(super) fn now() -> Self {
+        use muelle_shell::{status, system};
+        let (time, date) = system::dock_clock();
+        let (network, network_name) = match status::network() {
+            status::Network::Offline => (glyph::OFFLINE, "Sin conexión"),
+            status::Network::Ethernet => (glyph::ETHERNET, "Ethernet"),
+            status::Network::Wifi { bars, .. } => (
+                crate::gfx::network_glyph::WIFI[usize::from(bars.clamp(1, 4)) - 1],
+                "Wi-Fi",
+            ),
+        };
+        let battery = system::battery().map(|battery| {
+            if battery.charging {
+                format!("{}% \u{26A1}", battery.percent)
+            } else {
+                format!("{}%", battery.percent)
+            }
+        });
+        Self {
+            long: system::clock_text(),
+            time,
+            date,
+            network,
+            network_name,
+            battery,
+        }
+    }
+
+    /// Cambia cuando hay que volver a dibujar algún mosaico.
+    pub(super) fn key(&self) -> String {
+        format!(
+            "{}|{}|{}|{:?}",
+            self.time, self.date, self.network, self.battery
+        )
+    }
+
+    fn status_label(&self) -> String {
+        match &self.battery {
+            Some(battery) => format!("{} · Volumen · Batería {battery}", self.network_name),
+            None => format!("{} · Volumen", self.network_name),
+        }
+    }
+}
+
+fn desktop_label() -> &'static str {
+    "Mostrar escritorio"
 }

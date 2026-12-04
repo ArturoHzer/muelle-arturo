@@ -266,6 +266,9 @@ const WELCOME_RETRY_MS: u32 = 30_000;
 const WELCOME_TRIES: u8 = 10;
 /// The break reminder's minute, only while it is on.
 const BREAK_TIMER: usize = 18;
+/// Versión de Arturo: revisa el reloj, la red y la batería de los mosaicos.
+const CLOCK_TIMER: usize = 47;
+const CLOCK_TICK_MS: u32 = 5_000;
 const BREAK_CHECK_MS: u32 = 60_000;
 const DRAG_POLL_MS: u32 = 16;
 
@@ -283,6 +286,10 @@ const MERGE_SIDE: f32 = 0.25;
 const GROUP_LABEL_CHARS: usize = 48;
 
 const START_ID: &str = "muelle:start";
+/// Versión de Arturo: los mosaicos estilo barra de Windows al final del dock.
+const CLOCK_ID: &str = "muelle:clock";
+const STATUS_ID: &str = "muelle:status";
+const DESKTOP_ID: &str = "muelle:desktop";
 const WINDOW_ID_PREFIX: &str = "muelle:window:";
 const WINDOW_TITLE_CHARS: usize = 40;
 /// Fraction of a thumbnail slot covered by the app badge (see `scene`).
@@ -392,6 +399,12 @@ enum Role {
     /// The shortcuts folder: a click opens its contents as a menu.
     Shortcuts,
     Trash,
+    /// Reloj y fecha (versión de Arturo): un clic abre el calendario.
+    Clock,
+    /// Wi-Fi, volumen y batería (versión de Arturo): un clic abre la configuración rápida.
+    Status,
+    /// Mostrar escritorio (versión de Arturo), como la esquina de la barra de Windows.
+    Desktop,
 }
 
 fn window_id(hwnd: isize) -> String {
@@ -408,6 +421,8 @@ fn window_of(id: &str) -> Option<isize> {
 pub(crate) enum Outside {
     Open(String),
     OpenStart,
+    OpenQuickSettings,
+    OpenNotifications,
     Activate(Vec<isize>),
     Minimize(Vec<isize>),
     EndTask(PreparedEndTask),
@@ -717,6 +732,9 @@ pub(crate) struct App {
     icons: Visuals,
     downloads: Option<String>,
     bin_full: bool,
+    /// Versión de Arturo: lo que muestran los mosaicos de reloj y estado al
+    /// dibujarlos; si cambia, se vuelven a dibujar.
+    tiles_key: String,
     _bin_watch: Option<BinWatch>,
     /// Energy saver on or off: glass follows (see `system::transparency_enabled`).
     _saver_watch: power::SaverWatch,

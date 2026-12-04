@@ -19,10 +19,10 @@ use windows::Win32::{Foundation::RECT, UI::WindowsAndMessaging::SetTimer};
 use crate::scene::{Drag, Frame, Scene, SceneInput, SlotContent, Theme};
 
 use super::{
-    App, BADGE_CORNER, BOUNCE_HEIGHT, ENTER_HALO, Entry, FLOAT_MARGIN, LABEL_ROOM, LEAVE_HALO,
-    RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role, SHADOW_ROOM,
-    SIDE_LABEL_MAX, START_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER, place, window_id,
-    window_of,
+    App, BADGE_CORNER, BOUNCE_HEIGHT, CLOCK_ID, DESKTOP_ID, ENTER_HALO, Entry, FLOAT_MARGIN,
+    LABEL_ROOM, LEAVE_HALO, RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role,
+    SHADOW_ROOM, SIDE_LABEL_MAX, START_ID, STATUS_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER,
+    place, window_id, window_of,
 };
 
 /// One geometry source for every edge; the gap is already DPI-scaled by the caller.
@@ -109,6 +109,20 @@ impl App {
         }
         if self.config.show_trash {
             entries.push(icon(recycle_bin::PARSING_NAME, Role::Trash, false));
+        }
+        // Versión de Arturo: al final, como en la barra de Windows: bandeja,
+        // reloj y mostrar escritorio, en su propia sección.
+        if self.config.show_status || self.config.show_clock || self.config.show_desktop {
+            entries.push(separator());
+            if self.config.show_status {
+                entries.push(icon(STATUS_ID, Role::Status, false));
+            }
+            if self.config.show_clock {
+                entries.push(icon(CLOCK_ID, Role::Clock, false));
+            }
+            if self.config.show_desktop {
+                entries.push(icon(DESKTOP_ID, Role::Desktop, false));
+            }
         }
         // Hiding fixed items can leave a section empty. Never leave loose dividers.
         let mut previous_separator = true;

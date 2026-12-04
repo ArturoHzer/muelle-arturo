@@ -40,6 +40,8 @@ pub(super) fn run_outside(outside: Outside) {
         Outside::Open(id) => submit(ShellAction::Open { id }),
         Outside::OpenWeatherSettings => submit(ShellAction::WeatherSettings),
         Outside::OpenStart => launcher::open_start_menu(),
+        Outside::OpenQuickSettings => launcher::open_quick_settings(),
+        Outside::OpenNotifications => launcher::open_notifications(),
         Outside::Activate(windows) => launcher::activate(&windows),
         Outside::Minimize(windows) => launcher::minimize(&windows),
         Outside::Reveal(path) => submit(ShellAction::Reveal { path }),
@@ -438,7 +440,9 @@ impl App {
                 items.push(MenuItem::Separator);
                 items.push(MenuItem::action(CMD_UNGROUP, t.ungroup));
             }
-            Role::Start => items.push(MenuItem::action(CMD_OPEN, t.open)),
+            Role::Start | Role::Clock | Role::Status | Role::Desktop => {
+                items.push(MenuItem::action(CMD_OPEN, t.open));
+            }
             Role::Window => {
                 items.push(MenuItem::action(CMD_OPEN, t.open));
                 items.push(MenuItem::Separator);
@@ -514,6 +518,9 @@ impl App {
                 None
             }
             CMD_OPEN if role == Role::Start => Some(Outside::OpenStart),
+            CMD_OPEN if role == Role::Clock => Some(Outside::OpenNotifications),
+            CMD_OPEN if role == Role::Status => Some(Outside::OpenQuickSettings),
+            CMD_OPEN if role == Role::Desktop => Some(Outside::ShowDesktop),
             CMD_OPEN if role == Role::Window => {
                 window_of(&id).and_then(|hwnd| self.activating(vec![hwnd]))
             }
@@ -527,6 +534,9 @@ impl App {
                 self.config.show_start = saved.show_start;
                 self.config.show_downloads = saved.show_downloads;
                 self.config.show_trash = saved.show_trash;
+                self.config.show_clock = saved.show_clock;
+                self.config.show_status = saved.show_status;
+                self.config.show_desktop = saved.show_desktop;
                 self.refresh()?;
                 None
             }
