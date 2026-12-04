@@ -337,6 +337,12 @@ impl App {
             Role::Clock => Some(Outside::OpenNotifications),
             Role::Status => Some(Outside::OpenQuickSettings),
             Role::Desktop => Some(Outside::ShowDesktop),
+            Role::Usage => {
+                if let Some(usage) = &mut self.usage {
+                    usage.refresh(true);
+                }
+                None
+            }
         })
     }
 

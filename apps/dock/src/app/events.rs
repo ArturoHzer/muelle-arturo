@@ -666,6 +666,8 @@ pub(super) unsafe extern "system" fn wndproc(
             unsafe { SetTimer(Some(hwnd), REFRESH_TIMER, REFRESH_DELAY_MS, None) };
         }
         WM_TIMER if w.0 == super::CLOCK_TIMER => with_app("reloj del dock", App::tick_tiles),
+        super::USAGE_READY => with_app("uso de IA", App::usage_ready),
+        super::BLUETOOTH_READY => with_app("bluetooth", App::bluetooth_changed),
         WM_TIMER if w.0 == BIN_TIMER => {
             // SAFETY: `hwnd` is this live window on its owning UI thread.
             unsafe {

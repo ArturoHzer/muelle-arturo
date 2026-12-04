@@ -12,16 +12,23 @@ use crate::{
 
 use super::{
     App, Asset, CLOCK_ID, DESKTOP_ID, GROUP_LABEL_CHARS, Role, START_ID, STATUS_ID,
+    USAGE_ID_PREFIX,
     WINDOW_TITLE_CHARS, preferences::explorer_id, shorten, window_of,
 };
 
 impl App {
     /// Versión de Arturo: vuelve a dibujar el reloj y el estado cuando cambian.
     pub(super) fn tick_tiles(&mut self) -> Result<()> {
+        // Cada 30 s: qué IA están abiertas (el uso se consulta cada 5 min).
+        self.usage_ticks = self.usage_ticks.wrapping_add(1);
+        if self.usage_ticks % 6 == 0 {
+            self.tick_usage(false);
+        }
         if !(self.config.show_clock || self.config.show_status) {
             return Ok(());
         }
-        let key = TilesState::now().key();
+        let bluetooth = self.bluetooth.as_ref().is_some_and(crate::bluetooth::Monitor::is_on);
+        let key = format!("{}|{bluetooth}", TilesState::now().key());
         if key == self.tiles_key {
             return Ok(());
         }
@@ -29,6 +36,61 @@ impl App {
         self.assets.remove(CLOCK_ID);
         self.assets.remove(STATUS_ID);
         self.refresh()
+    }
+
+    /// Versión de Arturo: la barra tipo Windows solo existe abajo.
+    pub(super) fn taskbar_mode(&self) -> bool {
+        self.config.taskbar_layout
+            && self.config.dock_position == muelle_config::DockPosition::Bottom
+    }
+
+    /// Versión de Arturo: qué IA están abiertas y su uso. `force` vuelve a
+    /// consultar aunque no hayan pasado los 5 minutos de siempre.
+    pub(super) fn tick_usage(&mut self, force: bool) {
+        if !self.taskbar_mode() {
+            if !self.usage_visible.is_empty() {
+                self.usage_visible.clear();
+                let _ = self.refresh();
+            }
+            return;
+        }
+        let Some(usage) = &mut self.usage else {
+            return;
+        };
+        let active = crate::usage::active_providers();
+        if active.any() {
+            usage.refresh(force);
+        } else {
+            usage.mark_inactive();
+        }
+        let visible = usage.snapshot().visible_providers(active);
+        let list: Vec<crate::usage::Provider> = crate::usage::Provider::ALL
+            .into_iter()
+            .filter(|provider| visible.has(*provider))
+            .collect();
+        if list != self.usage_visible {
+            self.usage_visible = list;
+            self.forget_usage_assets();
+            let _ = self.refresh();
+        }
+    }
+
+    /// Versión de Arturo: llegó uso nuevo de las IA.
+    pub(super) fn usage_ready(&mut self) -> Result<()> {
+        self.forget_usage_assets();
+        self.usage_visible.clear();
+        self.tick_usage(false);
+        self.refresh()
+    }
+
+    /// Versión de Arturo: se prendió o apagó el Bluetooth.
+    pub(super) fn bluetooth_changed(&mut self) -> Result<()> {
+        self.tiles_key.clear();
+        self.tick_tiles()
+    }
+
+    fn forget_usage_assets(&mut self) {
+        self.assets.retain(|id, _| !id.starts_with(USAGE_ID_PREFIX));
     }
 
     /// `wanted` is the pixel side icons are drawn at: their magnified size.
@@ -115,6 +177,52 @@ impl App {
                 );
                 continue;
             }
+            // Versión de Arturo: uso de una IA.
+            if let Some(index) = id
+                .strip_prefix(USAGE_ID_PREFIX)
+                .and_then(|index| index.parse::<usize>().ok())
+            {
+                if self.assets.contains_key(id) {
+                    continue;
+                }
+                let Some(provider) = crate::usage::Provider::ALL.get(index).copied() else {
+                    continue;
+                };
+                let snapshot = self
+                    .usage
+                    .as_ref()
+                    .map(crate::usage::Monitor::snapshot)
+                    .unwrap_or_default();
+                let usage = snapshot.get(provider);
+                let percent = usage.main_window().map(|window| window.used_percent);
+                let face = TileFace::Usage {
+                    percent,
+                    logo: crate::usage::logo(provider),
+                    accent: usage_accent(provider),
+                };
+                let mut name = provider.name().to_owned();
+                for window in &usage.windows {
+                    name.push_str(&format!(" · {} {}%", window.title(), window.used_percent));
+                }
+                if usage.windows.is_empty() {
+                    name.push_str(" · sin datos todavía");
+                }
+                let icon = self
+                    .gfx
+                    .tile_brush(wanted, &face)
+                    .inspect_err(|error| eprintln!("muelle: mosaico `{id}`: {error:#}"))
+                    .ok();
+                let label = self.gfx.label_brush(&name, scale, light, edge).ok();
+                self.assets.insert(
+                    id.clone(),
+                    Asset {
+                        icon,
+                        label,
+                        drawn_for: Vec::new(),
+                    },
+                );
+                continue;
+            }
             // Versión de Arturo: reloj, estado y escritorio se dibujan aquí.
             if id == CLOCK_ID || id == STATUS_ID || id == DESKTOP_ID {
                 if self.assets.contains_key(id) {
@@ -129,6 +237,10 @@ impl App {
                     STATUS_ID => TileFace::Status {
                         network: state.network,
                         volume: glyph::VOLUME,
+                        bluetooth: self
+                            .bluetooth
+                            .as_ref()
+                            .is_some_and(crate::bluetooth::Monitor::is_on),
                         battery: state.battery.as_deref(),
                     },
                     _ => TileFace::Desktop,
@@ -322,4 +434,17 @@ impl TilesState {
 
 fn desktop_label() -> &'static str {
     "Mostrar escritorio"
+}
+
+/// Versión de Arturo: el color de cada IA, el mismo de la barra de arriba.
+fn usage_accent(provider: crate::usage::Provider) -> (f32, f32, f32) {
+    use crate::usage::Provider;
+    let (r, g, b): (u8, u8, u8) = match provider {
+        Provider::Claude => (217, 119, 87),
+        Provider::Codex => (135, 190, 245),
+        Provider::OpenCode => (132, 196, 166),
+        Provider::Gemini => (111, 146, 255),
+        Provider::Zai => (79, 110, 247),
+    };
+    (f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0)
 }

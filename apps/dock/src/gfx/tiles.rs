@@ -7,7 +7,8 @@ use windows::{
     UI::Composition::CompositionSurfaceBrush,
     Win32::Graphics::{
         Direct2D::{
-            Common::D2D_RECT_F, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT, ID2D1DeviceContext,
+            Common::D2D_RECT_F, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE,
+            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_ROUNDED_RECT, ID2D1DeviceContext,
             ID2D1SolidColorBrush,
         },
         DirectWrite::{
@@ -20,6 +21,9 @@ use windows::{
     core::{PCWSTR, w},
 };
 
+use muelle_shell::icons::IconImage;
+use windows_numerics::Vector2;
+
 use super::{Gfx, icon_font, rgb, text_font};
 
 /// Lo que muestra un mosaico.
@@ -30,7 +34,14 @@ pub(crate) enum TileFace<'a> {
     Status {
         network: char,
         volume: char,
+        bluetooth: bool,
         battery: Option<&'a str>,
+    },
+    /// Uso de una IA: anillo con el porcentaje y el logo adentro.
+    Usage {
+        percent: Option<u8>,
+        logo: Option<&'a IconImage>,
+        accent: (f32, f32, f32),
     },
     /// Mostrar escritorio.
     Desktop,
@@ -42,6 +53,7 @@ pub(crate) mod glyph {
     pub const OFFLINE: char = '\u{F384}';
     pub const VOLUME: char = '\u{E767}';
     pub const DESKTOP: char = '\u{E7F4}';
+    pub const BLUETOOTH: char = '\u{E702}';
 }
 
 impl Gfx {
@@ -105,9 +117,13 @@ impl Gfx {
                     TileFace::Status {
                         network,
                         volume,
+                        bluetooth,
                         battery,
                     } => {
-                        let glyphs: String = [*network, *volume].iter().collect();
+                        let mut glyphs: String = [*network, *volume].iter().collect();
+                        if *bluetooth {
+                            glyphs.push(glyph::BLUETOOTH);
+                        }
                         let (top, bottom) = if battery.is_some() {
                             (0.08, 0.58)
                         } else {
@@ -131,6 +147,87 @@ impl Gfx {
                                 inner * 0.24,
                                 band(0.56, 0.94),
                                 &soft,
+                            )?;
+                        }
+                    }
+                    TileFace::Usage {
+                        percent,
+                        logo,
+                        accent,
+                    } => {
+                        let center = Vector2 {
+                            X: (tile.left + tile.right) / 2.0,
+                            Y: (tile.top + tile.bottom) / 2.0,
+                        };
+                        let radius = inner * 0.40;
+                        let stroke = (inner * 0.075).max(1.5);
+                        let track = dc.CreateSolidColorBrush(&rgb(1.0, 1.0, 1.0, 0.16), None)?;
+                        dc.DrawEllipse(
+                            &D2D1_ELLIPSE {
+                                point: center,
+                                radiusX: radius,
+                                radiusY: radius,
+                            },
+                            &track,
+                            stroke,
+                            None,
+                        );
+                        if let Some(percent) = percent {
+                            let color = dc
+                                .CreateSolidColorBrush(&rgb(accent.0, accent.1, accent.2, 1.0), None)?;
+                            const STEPS: usize = 90;
+                            let steps = usize::from((*percent).min(100)) * STEPS / 100;
+                            for index in 0..steps {
+                                let start = -std::f32::consts::FRAC_PI_2
+                                    + index as f32 * std::f32::consts::TAU / STEPS as f32;
+                                let end = start + std::f32::consts::TAU / STEPS as f32;
+                                dc.DrawLine(
+                                    Vector2 {
+                                        X: center.X + radius * start.cos(),
+                                        Y: center.Y + radius * start.sin(),
+                                    },
+                                    Vector2 {
+                                        X: center.X + radius * end.cos(),
+                                        Y: center.Y + radius * end.sin(),
+                                    },
+                                    &color,
+                                    stroke,
+                                    None,
+                                );
+                            }
+                        }
+                        let text = percent.map_or_else(|| "—".to_owned(), |p| format!("{p}%"));
+                        if let Some(logo) = logo {
+                            let side = inner * 0.30;
+                            super::draw_image_in(
+                                dc,
+                                logo,
+                                D2D_RECT_F {
+                                    left: center.X - side / 2.0,
+                                    top: center.Y - side * 0.85,
+                                    right: center.X + side / 2.0,
+                                    bottom: center.Y + side * 0.15,
+                                },
+                                D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+                            )?;
+                            self.tile_text(
+                                dc,
+                                &text,
+                                text_font(),
+                                DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                                inner * 0.17,
+                                band(0.50, 0.74),
+                                &white,
+                            )?;
+                        } else {
+                            self.tile_text(
+                                dc,
+                                &text,
+                                text_font(),
+                                DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                                inner * 0.22,
+                                band(0.0, 1.0),
+                                &white,
                             )?;
                         }
                     }

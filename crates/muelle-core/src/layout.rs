@@ -60,6 +60,11 @@ pub struct Layout {
     pub elastic_width: f32,
     pub height: f32,
     pub slots: Vec<Slot>,
+    /// Versión de Arturo (barra tipo Windows): solo los íconos de este rango
+    /// de `slots` se agrandan; los de los lados se quedan quietos.
+    pub center: Option<(usize, usize)>,
+    /// Versión de Arturo: dónde empieza el clima cuando va a la izquierda.
+    pub widget_x: Option<f32>,
 }
 
 /// ```
@@ -102,6 +107,64 @@ pub fn layout(items: &[ItemKind], metrics: &Metrics) -> Layout {
         elastic_width: content_end + m.padding,
         height: m.icon + 2.0 * m.padding,
         slots,
+        center: None,
+        widget_x: None,
+    }
+}
+
+/// Versión de Arturo: reparte el dock a lo ancho de `total`, como la barra de
+/// Windows. `slots[..left]` se pegan a la izquierda (seguidos de `widget`
+/// píxeles para el clima, si lo hay), `slots[right..]` a la derecha y lo de
+/// en medio queda centrado.
+pub fn spread(layout: &mut Layout, metrics: &Metrics, total: f32, left: usize, right: usize, widget: f32) {
+    let n = layout.slots.len();
+    let (left, right) = (left.min(n), right.clamp(left.min(n), n));
+    let pad = metrics.padding;
+    let gap = metrics.gap;
+    // Izquierda: desde el borde.
+    let mut x = pad;
+    for slot in &mut layout.slots[..left] {
+        let offset = slot.rect.x - layout_start(slot);
+        slot.rect.x = x + offset;
+        x += slot_width(slot.kind, metrics) + gap;
+    }
+    layout.widget_x = (widget > 0.0).then_some(x);
+    // En medio: centrado en toda la barra.
+    if left < right {
+        let first = &layout.slots[left];
+        let last = &layout.slots[right - 1];
+        let start = layout_start(first);
+        let end = layout_start(last) + slot_width(last.kind, metrics);
+        let shift = (total - (end - start)) / 2.0 - start;
+        for slot in &mut layout.slots[left..right] {
+            slot.rect.x += shift;
+        }
+    }
+    // Derecha: hasta el borde.
+    if right < n {
+        let start = layout_start(&layout.slots[right]);
+        let last = &layout.slots[n - 1];
+        let end = layout_start(last) + slot_width(last.kind, metrics);
+        let shift = total - pad - end;
+        for slot in &mut layout.slots[right..] {
+            slot.rect.x += shift;
+        }
+        let _ = start;
+    }
+    layout.width = total;
+    layout.elastic_width = total;
+    layout.center = Some((left, right));
+}
+
+/// Where a slot's space begins (a separator's line sits inside its margins).
+fn layout_start(slot: &Slot) -> f32 {
+    slot.rect.x
+}
+
+fn slot_width(kind: ItemKind, m: &Metrics) -> f32 {
+    match kind {
+        ItemKind::Icon => m.icon,
+        ItemKind::Separator => m.separator_width + 2.0 * m.separator_margin,
     }
 }
 

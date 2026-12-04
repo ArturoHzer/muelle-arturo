@@ -22,6 +22,7 @@ use super::{
     App, BADGE_CORNER, BOUNCE_HEIGHT, CLOCK_ID, DESKTOP_ID, ENTER_HALO, Entry, FLOAT_MARGIN,
     LABEL_ROOM, LEAVE_HALO, RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role,
     SHADOW_ROOM, SIDE_LABEL_MAX, START_ID, STATUS_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER,
+    USAGE_ID_PREFIX,
     place, window_id, window_of,
 };
 
@@ -113,7 +114,10 @@ impl App {
         // Versión de Arturo: al final, como en la barra de Windows: bandeja,
         // reloj y mostrar escritorio, en su propia sección.
         if self.config.show_status || self.config.show_clock || self.config.show_desktop {
-            entries.push(separator());
+            // En la barra tipo Windows van solos a la derecha, sin divisor.
+            if !self.taskbar_mode() {
+                entries.push(separator());
+            }
             if self.config.show_status {
                 entries.push(icon(STATUS_ID, Role::Status, false));
             }
@@ -123,6 +127,22 @@ impl App {
             if self.config.show_desktop {
                 entries.push(icon(DESKTOP_ID, Role::Desktop, false));
             }
+        }
+        // Versión de Arturo: en la barra tipo Windows, el uso de las IA va
+        // primero, pegado a la izquierda.
+        if self.taskbar_mode() {
+            let usage: Vec<Entry> = self
+                .usage_visible
+                .iter()
+                .map(|&provider| {
+                    icon(
+                        &format!("{USAGE_ID_PREFIX}{}", provider as usize),
+                        Role::Usage,
+                        false,
+                    )
+                })
+                .collect();
+            entries.splice(0..0, usage);
         }
         // Hiding fixed items can leave a section empty. Never leave loose dividers.
         let mut previous_separator = true;

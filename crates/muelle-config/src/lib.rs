@@ -79,6 +79,10 @@ pub struct Config {
     pub show_status: bool,
     /// Versión de Arturo: botón de mostrar escritorio en la esquina del dock.
     pub show_desktop: bool,
+    /// Versión de Arturo: el dock abajo se vuelve una barra de lado a lado,
+    /// como la de Windows (IA y clima a la izquierda, apps al centro, bandeja
+    /// y hora a la derecha) y la barra de arriba se quita.
+    pub taskbar_layout: bool,
     /// Keep Explorer pinned; otherwise it appears only while its windows are open.
     pub pin_explorer: bool,
     /// Genie effect when minimizing. On by default; while enabled, the dock
@@ -505,6 +509,13 @@ impl Config {
     /// Brings out-of-range values (a hand-edited file) back into range.
     #[must_use]
     pub fn sanitized(mut self) -> Self {
+        // Versión de Arturo: con la barra tipo Windows abajo, la de arriba
+        // sobra y el dock nunca se esconde.
+        if self.taskbar_layout {
+            self.menu_bar = false;
+            self.auto_hide = false;
+            self.smart_hide = false;
+        }
         self.icon_size = self.icon_size.clamp(ICON_SIZE_RANGE.0, ICON_SIZE_RANGE.1);
         self.dock_edge_gap = self
             .dock_edge_gap
@@ -569,6 +580,7 @@ impl Default for Config {
             show_clock: true,
             show_status: true,
             show_desktop: true,
+            taskbar_layout: true,
             pin_explorer: true,
             magnified_size: 77,
             genie: true,
@@ -576,7 +588,8 @@ impl Default for Config {
             show_minimized: false,
             show_other_workspaces: false,
             jump_lists: true,
-            menu_bar: true,
+            // Versión de Arturo: la barra de arriba se quita (taskbar_layout).
+            menu_bar: false,
             menu_bar_auto_hide: false,
             menu_bar_smart_hide: false,
             ai_usage: true,
@@ -1028,6 +1041,7 @@ mod tests {
         save(&path, &initial)?;
         update(&path, |saved| {
             let mut config = saved.unwrap_or_default();
+            config.taskbar_layout = false;
             config.auto_hide = true;
             config.pinned.push("browser".into());
             Ok(config)
@@ -1586,7 +1600,7 @@ mod tests {
     fn load_should_read_files_written_before_camel_case_keys() {
         let path = scratch("legacy-keys");
         save(&path, &Config::default()).ok();
-        fs::write(&path, r#"{"version":1,"pinned":["a"],"auto_hide":true}"#).ok();
+        fs::write(&path, r#"{"version":1,"pinned":["a"],"auto_hide":true,"taskbarLayout":false}"#).ok();
         let loaded = load(&path).ok().flatten();
         assert_eq!(loaded.map(|config| config.auto_hide), Some(true));
     }

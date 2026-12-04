@@ -440,7 +440,7 @@ impl App {
                 items.push(MenuItem::Separator);
                 items.push(MenuItem::action(CMD_UNGROUP, t.ungroup));
             }
-            Role::Start | Role::Clock | Role::Status | Role::Desktop => {
+            Role::Start | Role::Clock | Role::Status | Role::Desktop | Role::Usage => {
                 items.push(MenuItem::action(CMD_OPEN, t.open));
             }
             Role::Window => {
@@ -521,6 +521,12 @@ impl App {
             CMD_OPEN if role == Role::Clock => Some(Outside::OpenNotifications),
             CMD_OPEN if role == Role::Status => Some(Outside::OpenQuickSettings),
             CMD_OPEN if role == Role::Desktop => Some(Outside::ShowDesktop),
+            CMD_OPEN if role == Role::Usage => {
+                if let Some(usage) = &mut self.usage {
+                    usage.refresh(true);
+                }
+                None
+            }
             CMD_OPEN if role == Role::Window => {
                 window_of(&id).and_then(|hwnd| self.activating(vec![hwnd]))
             }

@@ -290,6 +290,11 @@ const START_ID: &str = "muelle:start";
 const CLOCK_ID: &str = "muelle:clock";
 const STATUS_ID: &str = "muelle:status";
 const DESKTOP_ID: &str = "muelle:desktop";
+/// Versión de Arturo: un mosaico de uso por IA, a la izquierda de la barra.
+const USAGE_ID_PREFIX: &str = "muelle:ai:";
+/// Versión de Arturo: el uso de IA y el Bluetooth avisan al dock.
+const USAGE_READY: u32 = WM_APP + 170;
+const BLUETOOTH_READY: u32 = WM_APP + 171;
 const WINDOW_ID_PREFIX: &str = "muelle:window:";
 const WINDOW_TITLE_CHARS: usize = 40;
 /// Fraction of a thumbnail slot covered by the app badge (see `scene`).
@@ -405,6 +410,8 @@ enum Role {
     Status,
     /// Mostrar escritorio (versión de Arturo), como la esquina de la barra de Windows.
     Desktop,
+    /// Uso de una IA (versión de Arturo): un clic vuelve a consultarlo.
+    Usage,
 }
 
 fn window_id(hwnd: isize) -> String {
@@ -735,6 +742,12 @@ pub(crate) struct App {
     /// Versión de Arturo: lo que muestran los mosaicos de reloj y estado al
     /// dibujarlos; si cambia, se vuelven a dibujar.
     tiles_key: String,
+    /// Versión de Arturo: uso de las IA para la izquierda de la barra.
+    usage: Option<crate::usage::Monitor>,
+    usage_visible: Vec<crate::usage::Provider>,
+    usage_ticks: u32,
+    /// Versión de Arturo: si el Bluetooth está prendido, para la bandeja.
+    bluetooth: Option<crate::bluetooth::Monitor>,
     _bin_watch: Option<BinWatch>,
     /// Energy saver on or off: glass follows (see `system::transparency_enabled`).
     _saver_watch: power::SaverWatch,

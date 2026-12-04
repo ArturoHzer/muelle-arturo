@@ -247,6 +247,10 @@ pub fn run() -> Result<()> {
             downloads: downloads_folder(),
             bin_full: false,
             tiles_key: String::new(),
+            usage: None,
+            usage_visible: Vec::new(),
+            usage_ticks: 0,
+            bluetooth: None,
             _bin_watch: BinWatch::register(input, BIN_CHANGED),
             _saver_watch: power::SaverWatch::new(input.0 as isize),
             pin_watch: muelle_shell::pins::watch(visual.0 as isize, PINS_CHANGED),
@@ -424,6 +428,11 @@ pub fn run() -> Result<()> {
         app.arm_welcome();
         // Versión de Arturo: el reloj del dock se revisa cada pocos segundos.
         SetTimer(Some(input), super::CLOCK_TIMER, super::CLOCK_TICK_MS, None);
+        // Versión de Arturo: uso de IA y Bluetooth para la barra tipo Windows.
+        app.usage = Some(crate::usage::Monitor::new(input.0 as isize, super::USAGE_READY));
+        app.bluetooth =
+            crate::bluetooth::Monitor::new(input.0 as isize, super::BLUETOOTH_READY).ok();
+        app.tick_usage(true);
         let _ = WTSRegisterSessionNotification(input, NOTIFY_FOR_THIS_SESSION);
         APP.set(Some(app));
     }

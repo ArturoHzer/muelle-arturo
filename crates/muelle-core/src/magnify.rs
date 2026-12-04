@@ -74,6 +74,46 @@ pub fn magnify(layout: &Layout, cursor: f32, amount: f32, magnifier: &Magnifier)
     let range = magnifier.range.max(f32::EPSILON);
     let shift_of = |x: f32| strength * range * falloff_integral((x - cursor) / range);
 
+    // Versión de Arturo: barra tipo Windows. Los lados no se mueven y solo el
+    // grupo del centro crece, hacia el espacio libre que tiene alrededor.
+    if let Some((first, end)) = layout.center {
+        let middle = &layout.slots[first.min(layout.slots.len())..end.min(layout.slots.len())];
+        let (start, stop) = match (middle.first(), middle.last()) {
+            (Some(a), Some(b)) => (a.rect.x, b.rect.x + b.rect.width),
+            _ => (0.0, 0.0),
+        };
+        let centering = -(shift_of(start) + shift_of(stop)) / 2.0;
+        let rects = layout
+            .slots
+            .iter()
+            .enumerate()
+            .map(|(index, slot)| {
+                let rest = slot.rect;
+                if index < first || index >= end {
+                    return rest;
+                }
+                let rest_center = rest.x + rest.width / 2.0;
+                let center = rest_center + shift_of(rest_center) + centering;
+                let scale = match slot.kind {
+                    ItemKind::Icon => 1.0 + strength * falloff((rest_center - cursor) / range),
+                    ItemKind::Separator => 1.0,
+                };
+                let (width, height) = (rest.width * scale, rest.height * scale);
+                Rect {
+                    x: center - width / 2.0,
+                    y: rest.y + rest.height - height,
+                    width,
+                    height,
+                }
+            })
+            .collect();
+        return Magnified {
+            left: 0.0,
+            right: layout.width,
+            rects,
+        };
+    }
+
     let (shift_left, shift_right) = (shift_of(0.0), shift_of(layout.elastic_width));
     let centering = -(shift_left + shift_right) / 2.0;
 

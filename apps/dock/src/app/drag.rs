@@ -233,7 +233,8 @@ impl App {
             | Role::Shortcuts
             | Role::Clock
             | Role::Status
-            | Role::Desktop => DropAction::Nothing,
+            | Role::Desktop
+            | Role::Usage => DropAction::Nothing,
         }
     }
 
