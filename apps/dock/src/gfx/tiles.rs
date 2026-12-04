@@ -8,14 +8,13 @@ use windows::{
     Win32::Graphics::{
         Direct2D::{
             Common::D2D_RECT_F, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE,
-            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_ROUNDED_RECT, ID2D1DeviceContext,
-            ID2D1SolidColorBrush,
+            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, ID2D1DeviceContext, ID2D1SolidColorBrush,
         },
         DirectWrite::{
             DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
-            DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
-            DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
-            DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+            DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_MEASURING_MODE_NATURAL,
+            DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_CENTER,
+            DWRITE_WORD_WRAPPING_NO_WRAP,
         },
     },
     core::{PCWSTR, w},
@@ -61,7 +60,8 @@ impl Gfx {
     pub fn tile_brush(&self, side: u32, face: &TileFace<'_>) -> Result<CompositionSurfaceBrush> {
         let size = side as f32;
         self.draw(side, side, |dc| {
-            let inset = size * 0.08;
+            // Como la barra de arriba: sin cuadro de fondo, solo el símbolo.
+            let inset = size * 0.02;
             let tile = D2D_RECT_F {
                 left: inset,
                 top: inset,
@@ -71,19 +71,7 @@ impl Gfx {
             let radius = (size - 2.0 * inset) * 0.225;
             // SAFETY: Los pinceles viven durante las llamadas de dibujo.
             unsafe {
-                let fill = match face {
-                    TileFace::Desktop => rgb(0.20, 0.22, 0.27, 0.96),
-                    _ => rgb(0.11, 0.11, 0.13, 0.94),
-                };
-                let fill = dc.CreateSolidColorBrush(&fill, None)?;
-                let rounded = D2D1_ROUNDED_RECT {
-                    rect: tile,
-                    radiusX: radius,
-                    radiusY: radius,
-                };
-                dc.FillRoundedRectangle(&rounded, &fill);
-                let rim = dc.CreateSolidColorBrush(&rgb(1.0, 1.0, 1.0, 0.14), None)?;
-                dc.DrawRoundedRectangle(&rounded, &rim, (size * 0.012).max(1.0), None);
+                let _ = radius;
                 let white = dc.CreateSolidColorBrush(&rgb(1.0, 1.0, 1.0, 0.97), None)?;
                 let soft = dc.CreateSolidColorBrush(&rgb(1.0, 1.0, 1.0, 0.72), None)?;
                 let inner = tile.right - tile.left;
@@ -99,18 +87,18 @@ impl Gfx {
                             dc,
                             time,
                             text_font(),
-                            DWRITE_FONT_WEIGHT_SEMI_BOLD,
-                            inner * 0.40,
-                            band(0.06, 0.66),
+                            DWRITE_FONT_WEIGHT_NORMAL,
+                            inner * 0.33,
+                            band(0.10, 0.54),
                             &white,
                         )?;
                         self.tile_text(
                             dc,
                             date,
                             text_font(),
-                            DWRITE_FONT_WEIGHT_MEDIUM,
-                            inner * 0.24,
-                            band(0.58, 0.94),
+                            DWRITE_FONT_WEIGHT_NORMAL,
+                            inner * 0.25,
+                            band(0.50, 0.88),
                             &soft,
                         )?;
                     }
@@ -120,10 +108,12 @@ impl Gfx {
                         bluetooth,
                         battery,
                     } => {
-                        let mut glyphs: String = [*network, *volume].iter().collect();
+                        let mut glyphs = format!("{network}\u{2009}{volume}");
                         if *bluetooth {
+                            glyphs.push('\u{2009}');
                             glyphs.push(glyph::BLUETOOTH);
                         }
+                        let glyph_size = if *bluetooth { 0.27 } else { 0.34 };
                         let (top, bottom) = if battery.is_some() {
                             (0.08, 0.58)
                         } else {
@@ -134,7 +124,7 @@ impl Gfx {
                             &glyphs,
                             icon_font(),
                             DWRITE_FONT_WEIGHT_NORMAL,
-                            inner * 0.34,
+                            inner * glyph_size,
                             band(top, bottom),
                             &white,
                         )?;
@@ -240,7 +230,7 @@ impl Gfx {
                             &text,
                             icon_font(),
                             DWRITE_FONT_WEIGHT_NORMAL,
-                            inner * 0.56,
+                            inner * 0.42,
                             band(0.0, 1.0),
                             &white,
                         )?;

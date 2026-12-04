@@ -105,7 +105,13 @@ impl App {
                     y: p.bounds.bottom,
                 })
                 .0;
-            along >= start.min(end)
+            // Versión de Arturo: en la barra completa el clima va a la
+            // izquierda, así que solo cuenta su propio tramo.
+            if stage.layout.widget_x.is_some() {
+                along >= start.min(end) && along <= start.max(end)
+            } else {
+                along >= start.min(end)
+            }
         });
         if self.hovering && across < -rise - LEAVE_HALO * stage.scale {
             return self.on_mouse_leave();
