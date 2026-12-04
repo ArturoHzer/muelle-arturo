@@ -18,7 +18,8 @@ use windows::Win32::{
     UI::WindowsAndMessaging::PostMessageW,
 };
 
-const EVERY: Duration = Duration::from_secs(300);
+// Cada lectura tarda ~1.6 s y casi no usa procesador.
+const EVERY: Duration = Duration::from_secs(60);
 const DEADLINE_MS: u32 = 60_000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,9 +42,8 @@ impl Monitor {
                 // Si la lectura falla se conserva lo último que se supo.
                 if let Some(found) = read()
                     && let Ok(mut current) = shared.lock()
-                    && *current != found
+                    && merge(&mut current, found)
                 {
-                    *current = found;
                     drop(current);
                     // SAFETY: Solo se manda un mensaje sin punteros.
                     unsafe {
@@ -101,6 +101,27 @@ fn read() -> Option<Vec<Device>> {
     Some(parse(&String::from_utf8_lossy(&bytes)))
 }
 
+/// Actualiza lo conocido y dice si cambió. Un equipo dormido puede faltar en
+/// una lectura: conserva su último dato en vez de desaparecer de la barra.
+// shortcut: un equipo retirado sigue ahí hasta reiniciar el dock.
+fn merge(known: &mut Vec<Device>, found: Vec<Device>) -> bool {
+    let mut changed = false;
+    for device in found {
+        match known.iter_mut().find(|old| old.name == device.name) {
+            Some(old) if *old == device => {}
+            Some(old) => {
+                *old = device;
+                changed = true;
+            }
+            None => {
+                known.push(device);
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
 /// Líneas como `Nombre  [transporte]  68%   (id)`.
 fn parse(output: &str) -> Vec<Device> {
     output
@@ -120,7 +141,20 @@ fn parse(output: &str) -> Vec<Device> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Device, parse};
+    use super::{Device, merge, parse};
+
+    #[test]
+    fn a_missing_device_keeps_its_last_reading() {
+        let device = |name: &str, percent| Device {
+            name: name.to_owned(),
+            percent,
+        };
+        let mut known = vec![device("keyboard", 68)];
+        assert!(merge(&mut known, vec![device("mouse", 90)]));
+        assert!(merge(&mut known, vec![device("keyboard", 67)]));
+        assert!(!merge(&mut known, vec![device("keyboard", 67)]));
+        assert_eq!(known, [device("keyboard", 67), device("mouse", 90)]);
+    }
 
     #[test]
     fn reads_each_device_and_skips_other_lines() {
