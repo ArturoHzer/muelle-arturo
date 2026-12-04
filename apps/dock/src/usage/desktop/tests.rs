@@ -447,3 +447,16 @@ fn log_reads_are_bounded_and_conflicting_latest_samples_are_not_guessed() -> any
     assert!(fixture.read().is_none());
     Ok(())
 }
+
+#[test]
+fn startup_line_is_found_after_a_long_running_desktop_session() -> anyhow::Result<()> {
+    let fixture = Fixture::new()?;
+    let log = fs::read(fixture.root.join("logs/main.log"))?;
+    let noise = vec![b'x'; 3 * 1024 * 1024];
+    fixture.write(
+        &fixture.root.join("logs/main.log"),
+        [log.as_slice(), noise.as_slice()].concat(),
+    )?;
+    assert!(fixture.read().is_some());
+    Ok(())
+}

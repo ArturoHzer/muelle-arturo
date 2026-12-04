@@ -12,7 +12,9 @@ use std::{
 
 pub(super) const MAX_AGE: Duration = Duration::from_secs(20 * 60);
 const JSON_LIMIT: u64 = 2 * 1024 * 1024;
-const LOG_LIMIT: u64 = 512 * 1024;
+// Desktop names the account only at startup and rotates the log at 10 MiB.
+// shortcut: after a rotation the line is gone until Desktop restarts; read main1.log if that bites.
+const LOG_LIMIT: u64 = 12 * 1024 * 1024;
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct LocalAccount {

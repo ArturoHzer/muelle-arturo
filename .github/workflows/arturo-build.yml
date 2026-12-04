@@ -1,0 +1,18 @@
+name: Arturo build
+
+on:
+  push:
+    branches: [arreglo-uso-ia]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p muelle usage
+      - run: cargo build --release -p muelle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muelle-arturo
+          path: target/release/muelle.exe
