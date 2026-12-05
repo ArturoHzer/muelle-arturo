@@ -20,7 +20,7 @@ use windows::Win32::{
     },
 };
 
-use crate::flight::{Flight, Placement as FlightPlacement};
+use crate::flight::{self, Flight, Placement as FlightPlacement};
 
 use super::{
     App, HIDE_TIMER, LAST_FRONT, Outside, Role, SWITCHER_APPEAR, SWITCHER_ECHO, SWITCHER_POLL_MS,
@@ -285,6 +285,7 @@ impl App {
             return Ok(());
         }
         self.switching = true;
+        self.switch_from = Some(LAST_FRONT.load(Ordering::Relaxed));
         self.sync_companion();
         self.close_preview();
         self.close_group_view();
@@ -608,6 +609,8 @@ impl App {
     pub(super) fn on_foreground_changed(&mut self) -> Result<()> {
         self.close_preview();
         let foreground = tracker::foreground_window();
+        // First, before the slower bookkeeping: the new window is on screen.
+        self.animate_switch(foreground);
         let identity_changed = self.tracker.refresh_browser(foreground);
         self.flights.retain(|flight| flight.is_current(foreground));
         if identity_changed {
@@ -627,6 +630,72 @@ impl App {
             self.render()?;
         }
         Ok(())
+    }
+
+    /// Alt+Tab chose `chosen`: it comes out of its dock icon, as a restored
+    /// window does, while the window that was left still seems to be there.
+    fn animate_switch(&mut self, chosen: isize) {
+        let tracked = |hwnd: isize| self.windows.iter().any(|window| window.hwnd == hwnd);
+        // The switcher itself and the like come to the front on the way.
+        if !tracked(chosen) {
+            return;
+        }
+        let Some(previous) = self.switch_from.take() else {
+            return;
+        };
+        // Long after the switcher closed, this is some other activation.
+        let stale = !self.switching
+            && self
+                .switch_ended
+                .is_none_or(|ended| ended.elapsed() >= SWITCHER_ECHO);
+        if stale
+            || previous == chosen
+            || !tracked(previous)
+            || !self.config.genie
+            || !animations_enabled()
+            || self.fullscreen
+            || !self.flights.is_empty()
+        {
+            return;
+        }
+        let Some(screen) = self.stage.as_ref().map(|stage| stage.key.screen) else {
+            return;
+        };
+        let (Some((whole, _)), Some(visible), Some((behind, _)), Some(behind_visible)) = (
+            tracker::screen_rect(chosen),
+            tracker::visible_rect(chosen),
+            tracker::screen_rect(previous),
+            tracker::visible_rect(previous),
+        ) else {
+            return;
+        };
+        // shortcut: no animation from a small window to a larger one; covering
+        // that would take a picture of everything behind, if it is ever missed.
+        if !flight::can_switch(behind_visible, visible, screen) {
+            return;
+        }
+        let aspect =
+            (visible.right - visible.left) as f32 / (visible.bottom - visible.top).max(1) as f32;
+        let Some(slot) = self.minimized_slot(chosen, aspect) else {
+            return;
+        };
+        let flight = Flight::switch(
+            &self.gfx,
+            chosen,
+            (whole, visible),
+            (previous, behind),
+            slot,
+            FlightPlacement {
+                screen,
+                edge: self.position(),
+                behind: (!self.config.show_minimized).then_some(self.visual),
+            },
+            self.config.genie_speed.seconds(),
+        );
+        if let Some(flight) = flight {
+            self.flights.push(flight);
+            self.last_frame = Instant::now();
+        }
     }
 
     /// The hidden taskbar got the focus (see `taskbar::is_hidden`): it goes

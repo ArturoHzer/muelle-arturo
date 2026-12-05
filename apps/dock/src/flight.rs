@@ -118,6 +118,9 @@ const SETTLE: Duration = Duration::from_millis(120);
 const CAPTURE_TIMEOUT: Duration = Duration::from_millis(750);
 const FLIGHT_TIMEOUT: Duration = Duration::from_secs(2);
 static CAPTURE_BUSY: AtomicBool = AtomicBool::new(false);
+/// Apart from the screen copy's: an app that never answers while asked to
+/// paint itself must not take the minimize genie down with it.
+static PAINT_BUSY: AtomicBool = AtomicBool::new(false);
 
 /// The display, direction and stacking chosen before an animation is visible.
 pub struct Placement {
@@ -143,20 +146,19 @@ fn show_overlay(overlay: HWND, behind: Option<HWND>) -> windows::core::Result<()
     }
 }
 
-struct CapturePermit;
+struct CapturePermit(&'static AtomicBool);
 
 impl CapturePermit {
-    fn acquire() -> Option<Self> {
-        CAPTURE_BUSY
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+    fn acquire(busy: &'static AtomicBool) -> Option<Self> {
+        busy.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .ok()
-            .map(|_| Self)
+            .map(|_| Self(busy))
     }
 }
 
 impl Drop for CapturePermit {
     fn drop(&mut self) {
-        CAPTURE_BUSY.store(false, Ordering::Release);
+        self.0.store(false, Ordering::Release);
     }
 }
 
@@ -299,7 +301,8 @@ struct Piece {
 
 struct Captured {
     image: IconImage,
-    restore: IconImage,
+    /// The copy a minimize keeps to fly the window back.
+    restore: Option<IconImage>,
 }
 
 enum Phase {
@@ -315,7 +318,8 @@ enum Phase {
         /// Kept alive: the strips' animations read it.
         _drive: CompositionPropertySet,
         /// The stand-in of a minimize and the frames it has overlapped the
-        /// strips, until they are certainly on screen.
+        /// strips, until they are certainly on screen. A switch keeps its own
+        /// (the window left behind) to the end.
         stand_in: Option<(isize, u32)>,
     },
     /// A restore has reached full size and waits for the real window.
@@ -461,6 +465,118 @@ fn create_overlay(gfx: &Gfx, screen: RECT) -> Option<(HWND, DesktopWindowTarget,
             }
         }
     }
+}
+
+/// The two windows of a flight that starts from a stand-in: the overlay with
+/// the strips and, under it, one for the thumbnail. The thumbnail needs a
+/// window of its own: DWM draws it over everything else in its window, and
+/// there it would hide the first frames of the flight.
+struct Stage {
+    stand: HWND,
+    overlay: HWND,
+    target: DesktopWindowTarget,
+    root: ContainerVisual,
+}
+
+impl Stage {
+    fn new(gfx: &Gfx, turn: Turn, screen: RECT) -> Option<Self> {
+        let stand = create_window(screen)?;
+        let Some((overlay, target, root)) = create_overlay(gfx, screen) else {
+            // SAFETY: Our own window, destroyed once.
+            unsafe {
+                let _ = DestroyWindow(stand);
+            }
+            return None;
+        };
+        let stage = Self {
+            stand,
+            overlay,
+            target,
+            root,
+        };
+        if turn.apply(&stage.root).is_err() {
+            stage.discard(None);
+            return None;
+        }
+        Some(stage)
+    }
+
+    /// Shows a live thumbnail of the whole window `source` at `destination`
+    /// (overlay coordinates). On failure the stage's windows are destroyed.
+    fn mirror(&self, source: isize, destination: RECT) -> Option<isize> {
+        // SAFETY: `stand` is our live window.
+        unsafe {
+            let Ok(thumbnail) = DwmRegisterThumbnail(self.stand, HWND(source as *mut _)) else {
+                self.discard(None);
+                return None;
+            };
+            let properties = DWM_THUMBNAIL_PROPERTIES {
+                dwFlags: DWM_TNP_RECTDESTINATION
+                    | DWM_TNP_VISIBLE
+                    | DWM_TNP_OPACITY
+                    | DWM_TNP_SOURCECLIENTAREAONLY,
+                rcDestination: destination,
+                opacity: 255,
+                fVisible: true.into(),
+                fSourceClientAreaOnly: false.into(),
+                ..Default::default()
+            };
+            let _ = DwmUpdateThumbnailProperties(thumbnail, &properties);
+            Some(thumbnail)
+        }
+    }
+
+    /// Puts the thumbnail's window on screen, right under the overlay.
+    fn show_stand(&self) {
+        // SAFETY: Reorders our own live windows.
+        unsafe {
+            let _ = SetWindowPos(
+                self.stand,
+                Some(self.overlay),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+    }
+
+    /// Releases a stage whose flight never started.
+    fn discard(&self, thumbnail: Option<isize>) {
+        // SAFETY: Created by this stage and released once: the caller drops it.
+        unsafe {
+            if let Some(thumbnail) = thumbnail {
+                let _ = DwmUnregisterThumbnail(thumbnail);
+            }
+            let _ = DestroyWindow(self.stand);
+            let _ = DestroyWindow(self.overlay);
+        }
+    }
+}
+
+fn local_rect(rect: RECT, screen: RECT) -> RECT {
+    RECT {
+        left: rect.left - screen.left,
+        top: rect.top - screen.top,
+        right: rect.right - screen.left,
+        bottom: rect.bottom - screen.top,
+    }
+}
+
+/// Whether Alt+Tab from a window showing at `previous` to one at `next` can
+/// be animated: the old one must hide all of the new one, and the new one
+/// must not take the whole monitor (a game or a full-screen video).
+pub fn can_switch(previous: RECT, next: RECT, screen: RECT) -> bool {
+    // Rounding between two maximized windows.
+    const SLACK: i32 = 2;
+    let next = intersect(next, screen);
+    !is_empty(next)
+        && next != screen
+        && previous.left <= next.left + SLACK
+        && previous.top <= next.top + SLACK
+        && previous.right >= next.right - SLACK
+        && previous.bottom >= next.bottom - SLACK
 }
 
 /// Cuts `image` into the strips of a window `window_height` screen pixels tall.
@@ -646,69 +762,20 @@ impl Flight {
         let turn = Turn::new(edge, screen);
         // A timed-out GDI call cannot be cancelled safely. Keep at most one
         // outstanding copy, including a worker whose overlay was abandoned.
-        let capture_permit = CapturePermit::acquire()?;
+        let capture_permit = CapturePermit::acquire(&CAPTURE_BUSY)?;
         // Only what is on screen can be copied from it.
         let visible = intersect(frame, screen);
         if is_empty(visible) {
             return None;
         }
-        // The stand-in has a window of its own, under the strips: DWM draws a
-        // thumbnail over everything else in its window, and there it would
-        // hide the first frames of the flight.
-        let stand = create_window(screen)?;
-        let Some((overlay, target, root)) = create_overlay(gfx, screen) else {
-            // SAFETY: Our own window, destroyed once.
-            unsafe {
-                let _ = DestroyWindow(stand);
-            }
-            return None;
-        };
-        if turn.apply(&root).is_err() {
-            // SAFETY: Our own windows, destroyed once.
-            unsafe {
-                let _ = DestroyWindow(stand);
-                let _ = DestroyWindow(overlay);
-            }
-            return None;
+        let stage = Stage::new(gfx, turn, screen)?;
+        // The stand-in: the whole window, exactly where it was.
+        let thumbnail = stage.mirror(hwnd, local_rect(from, screen))?;
+        // SAFETY: Our own live windows.
+        unsafe {
+            let _ = ShowWindow(stage.overlay, SW_SHOWNOACTIVATE);
         }
-        // SAFETY: Both are the live windows created above; they are destroyed
-        // here on failure, or by `Drop`.
-        let thumbnail = unsafe {
-            let Ok(thumbnail) = DwmRegisterThumbnail(stand, HWND(hwnd as *mut _)) else {
-                let _ = DestroyWindow(stand);
-                let _ = DestroyWindow(overlay);
-                return None;
-            };
-            // The stand-in: the whole window, exactly where it was.
-            let properties = DWM_THUMBNAIL_PROPERTIES {
-                dwFlags: DWM_TNP_RECTDESTINATION
-                    | DWM_TNP_VISIBLE
-                    | DWM_TNP_OPACITY
-                    | DWM_TNP_SOURCECLIENTAREAONLY,
-                rcDestination: RECT {
-                    left: from.left - screen.left,
-                    top: from.top - screen.top,
-                    right: from.right - screen.left,
-                    bottom: from.bottom - screen.top,
-                },
-                opacity: 255,
-                fVisible: true.into(),
-                fSourceClientAreaOnly: false.into(),
-                ..Default::default()
-            };
-            let _ = DwmUpdateThumbnailProperties(thumbnail, &properties);
-            let _ = ShowWindow(overlay, SW_SHOWNOACTIVATE);
-            let _ = SetWindowPos(
-                stand,
-                Some(overlay),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
-            thumbnail
-        };
+        stage.show_stand();
         // Copying the screen takes 30-80 ms however small the rectangle, so it
         // runs on a worker from the first moment instead of holding the dock.
         // GDI reads what DWM composes next, and that includes the stand-in.
@@ -720,19 +787,14 @@ impl Flight {
                 let shot = screen::capture(visible).map(|image| {
                     let image = turn.image(image);
                     Captured {
-                        restore: halved(&image),
+                        restore: Some(halved(&image)),
                         image,
                     }
                 });
                 let _ = sender.send(shot);
             });
         if capture.is_err() {
-            // SAFETY: These resources were created for this failed flight.
-            unsafe {
-                let _ = DwmUnregisterThumbnail(thumbnail);
-                let _ = DestroyWindow(stand);
-                let _ = DestroyWindow(overlay);
-            }
+            stage.discard(Some(thumbnail));
             return None;
         }
         let window = turn.edges(local(visible, screen));
@@ -741,10 +803,10 @@ impl Flight {
             created_at: Instant::now(),
             seconds,
             foreground: tracker::foreground_window(),
-            overlay,
-            stand: Some(stand),
-            _target: target,
-            root,
+            overlay: stage.overlay,
+            stand: Some(stage.stand),
+            _target: stage.target,
+            root: stage.root,
             screen,
             turn,
             source: visible,
@@ -761,6 +823,85 @@ impl Flight {
                 started: Instant::now(),
             },
             restoring: false,
+            restore_pending: false,
+            captured: None,
+        })
+    }
+
+    /// Flies `hwnd`, which Alt+Tab has just put in front, out of its dock
+    /// slot. A live thumbnail of the window that was left (`previous`, at
+    /// `behind_rect`) covers it meanwhile, so the screen still looks as before
+    /// the switch. `whole` and `visible` are `hwnd`'s rectangles, with and
+    /// without its invisible borders. Nothing has to be restored afterwards.
+    #[allow(clippy::too_many_arguments)]
+    pub fn switch(
+        gfx: &Gfx,
+        hwnd: isize,
+        (whole, visible): (RECT, RECT),
+        (previous, behind_rect): (isize, RECT),
+        slot: RECT,
+        placement: Placement,
+        seconds: f32,
+    ) -> Option<Self> {
+        let Placement {
+            screen,
+            edge,
+            behind,
+        } = placement;
+        let source = intersect(visible, screen);
+        if is_empty(source) {
+            return None;
+        }
+        let permit = CapturePermit::acquire(&PAINT_BUSY)?;
+        let turn = Turn::new(edge, screen);
+        let stage = Stage::new(gfx, turn, screen)?;
+        let thumbnail = stage.mirror(previous, local_rect(behind_rect, screen))?;
+        let genie = Genie {
+            window: turn.edges(local(source, screen)),
+            slot: turn.edges(local(slot, screen)),
+        };
+        // The cover goes up first; the window then paints itself on a worker.
+        if show_overlay(stage.overlay, behind).is_err() {
+            stage.discard(Some(thumbnail));
+            return None;
+        }
+        stage.show_stand();
+        let (sender, shot) = channel();
+        let capture = thread::Builder::new()
+            .name("muelle-paint".into())
+            .spawn(move || {
+                let _permit = permit;
+                let shot = screen::capture_window(hwnd, whole, source).map(|image| Captured {
+                    image: turn.image(image),
+                    restore: None,
+                });
+                let _ = sender.send(shot);
+            });
+        if capture.is_err() || clip_at_slot(gfx, &stage.root, &genie, turn).is_err() {
+            stage.discard(Some(thumbnail));
+            return None;
+        }
+        Some(Self {
+            hwnd,
+            created_at: Instant::now(),
+            seconds,
+            foreground: tracker::foreground_window(),
+            overlay: stage.overlay,
+            stand: Some(stage.stand),
+            _target: stage.target,
+            root: stage.root,
+            screen,
+            turn,
+            source,
+            genie,
+            aimed: true,
+            phase: Phase::Standing {
+                thumbnail,
+                frames: 0,
+                shot,
+                started: Instant::now(),
+            },
+            restoring: true,
             restore_pending: false,
             captured: None,
         })
@@ -883,7 +1024,9 @@ impl Flight {
             Phase::Flying {
                 start, stand_in, ..
             } => {
-                if let Some((thumbnail, frames)) = stand_in {
+                if !self.restoring
+                    && let Some((thumbnail, frames)) = stand_in
+                {
                     *frames += 1;
                     if *frames > HANDOVER_FRAMES {
                         // The strips are on screen by now: the stand-in can go.
@@ -991,9 +1134,9 @@ impl Flight {
         let window = self.source;
         let pieces = cut(gfx, &self.root, &image, image.height)?;
         let size = (image.width as f32, image.height as f32);
-        let drive = bind(gfx, &self.genie, &pieces, size, false)?;
-        launch(gfx, &self.genie, &drive, false, self.seconds)?;
-        self.captured = Some((restore, window));
+        let drive = bind(gfx, &self.genie, &pieces, size, self.restoring)?;
+        launch(gfx, &self.genie, &drive, self.restoring, self.seconds)?;
+        self.captured = restore.map(|restore| (restore, window));
         Ok(drive)
     }
 }
@@ -1042,6 +1185,23 @@ mod tests {
             right,
             bottom,
         }
+    }
+
+    #[test]
+    fn alt_tab_animates_only_when_the_old_window_hides_the_new_one() {
+        let rect = |left, top, right, bottom| RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let screen = rect(0, 0, 1920, 1080);
+        let maximized = rect(0, 0, 1920, 1032);
+        let small = rect(200, 100, 900, 700);
+        assert!(can_switch(maximized, maximized, screen));
+        assert!(can_switch(maximized, small, screen));
+        assert!(!can_switch(small, maximized, screen));
+        assert!(!can_switch(screen, screen, screen));
     }
 
     /// The frame shown through `matrix` puts every point back where it was
@@ -1144,11 +1304,11 @@ mod tests {
 
     #[test]
     fn stalled_capture_keeps_its_slot_until_the_worker_finishes() {
-        let first = CapturePermit::acquire();
+        let first = CapturePermit::acquire(&CAPTURE_BUSY);
         assert!(first.is_some());
-        assert!(CapturePermit::acquire().is_none());
+        assert!(CapturePermit::acquire(&CAPTURE_BUSY).is_none());
         drop(first);
-        assert!(CapturePermit::acquire().is_some());
+        assert!(CapturePermit::acquire(&CAPTURE_BUSY).is_some());
     }
 }
 

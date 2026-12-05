@@ -802,6 +802,8 @@ pub(crate) struct App {
     switching: bool,
     switch_started: Instant,
     switch_ended: Option<Instant>,
+    /// The window Alt+Tab is leaving, until the chosen one comes to the front.
+    switch_from: Option<isize>,
     /// When the dock started (the update waits a little after it).
     launched: Instant,
     /// When this dock last started a background update.
