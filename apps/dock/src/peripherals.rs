@@ -24,6 +24,7 @@ const DEADLINE_MS: u32 = 60_000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Device {
+    pub id: String,
     pub name: String,
     pub percent: u8,
 }
@@ -106,8 +107,14 @@ fn read() -> Option<Vec<Device>> {
 // shortcut: un equipo retirado sigue ahí hasta reiniciar el dock.
 fn merge(known: &mut Vec<Device>, found: Vec<Device>) -> bool {
     let mut changed = false;
-    for device in found {
-        match known.iter_mut().find(|old| old.name == device.name) {
+    for mut device in found {
+        // Por identificador: el mismo equipo a veces llega con el nombre a medias.
+        match known.iter_mut().find(|old| old.id == device.id) {
+            Some(old) if names_kind(&old.name) && !names_kind(&device.name) => {
+                device.name.clone_from(&old.name);
+                changed |= *old != device;
+                *old = device;
+            }
             Some(old) if *old == device => {}
             Some(old) => {
                 *old = device;
@@ -122,6 +129,11 @@ fn merge(known: &mut Vec<Device>, found: Vec<Device>) -> bool {
     changed
 }
 
+fn names_kind(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.contains("mouse") || name.contains("keyboard")
+}
+
 /// Líneas como `Nombre  [transporte]  68%   (id)`.
 fn parse(output: &str) -> Vec<Device> {
     output
@@ -131,7 +143,15 @@ fn parse(output: &str) -> Vec<Device> {
             let (_, after) = rest.split_once(']')?;
             let percent = after.split_whitespace().next()?.strip_suffix('%')?;
             let percent = percent.parse::<u8>().ok().filter(|&p| p <= 100)?;
+            let id = after.split_once('(')?.1.split_once(')')?.0;
+            // Sin el número de unidad, Logitech es una lectura a medias del mismo
+            // equipo (nombre y batería falsos).
+            // shortcut: un Logitech que nunca dé su unidad no se mostraría.
+            if id.starts_with("logi:") && !id.starts_with("logi:unit:") {
+                return None;
+            }
             Some(Device {
+                id: id.to_owned(),
                 name: name.trim().to_owned(),
                 percent,
             })
@@ -143,17 +163,34 @@ fn parse(output: &str) -> Vec<Device> {
 mod tests {
     use super::{Device, merge, parse};
 
-    #[test]
-    fn a_missing_device_keeps_its_last_reading() {
-        let device = |name: &str, percent| Device {
+    fn device(id: &str, name: &str, percent: u8) -> Device {
+        Device {
+            id: id.to_owned(),
             name: name.to_owned(),
             percent,
-        };
-        let mut known = vec![device("keyboard", 68)];
-        assert!(merge(&mut known, vec![device("mouse", 90)]));
-        assert!(merge(&mut known, vec![device("keyboard", 67)]));
-        assert!(!merge(&mut known, vec![device("keyboard", 67)]));
-        assert_eq!(known, [device("keyboard", 67), device("mouse", 90)]);
+        }
+    }
+
+    #[test]
+    fn a_missing_device_keeps_its_last_reading() {
+        let keyboard = |percent| device("k", "keyboard", percent);
+        let mouse = device("m", "mouse", 90);
+        let mut known = vec![keyboard(68)];
+        assert!(merge(&mut known, vec![mouse.clone()]));
+        assert!(merge(&mut known, vec![keyboard(67)]));
+        assert!(!merge(&mut known, vec![keyboard(67)]));
+        assert_eq!(known, [keyboard(67), mouse]);
+    }
+
+    #[test]
+    fn a_half_read_name_does_not_add_a_second_device() {
+        let mut known = vec![device("logi:unit:1", "G305 Mouse", 90)];
+        assert!(!merge(
+            &mut known,
+            vec![device("logi:unit:1", "Logitech B", 90)]
+        ));
+        assert_eq!(known, [device("logi:unit:1", "G305 Mouse", 90)]);
+        assert!(parse("Logitech wireless device  [Logitech receiver]  71%   (logi:C53F:1)").is_empty());
     }
 
     #[test]
@@ -162,15 +199,11 @@ mod tests {
                       Logitech G305  [Logitech receiver]  90%   (logi:unit:1)\r\n\
                       Apagado  [Bluetooth]  --   (x)\r\n\
                       No devices found\r\n";
-        let device = |name: &str, percent| Device {
-            name: name.to_owned(),
-            percent,
-        };
         assert_eq!(
             parse(output),
             [
-                device("AULA wireless keyboard", 68),
-                device("Logitech G305", 90)
+                device("aula:3554:FA09", "AULA wireless keyboard", 68),
+                device("logi:unit:1", "Logitech G305", 90)
             ]
         );
     }
