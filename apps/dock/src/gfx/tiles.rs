@@ -226,7 +226,7 @@ impl Gfx {
                             DWRITE_FONT_WEIGHT_NORMAL,
                             inner * 0.36,
                             D2D_RECT_F {
-                                left: split,
+                                left: split + inner * 0.1,
                                 ..tile
                             },
                             &white,
