@@ -204,23 +204,33 @@ impl Gfx {
                     }
                     TileFace::Peripheral { symbol, percent } => {
                         let symbol: String = [*symbol].iter().collect();
+                        // De lado: símbolo y número, con la letra de la hora.
+                        let split = tile.left + inner * 0.6;
                         self.tile_text(
                             dc,
                             &symbol,
                             icon_font(),
                             DWRITE_FONT_WEIGHT_NORMAL,
-                            inner * 0.34,
-                            band(0.08, 0.58),
+                            inner * 0.44,
+                            D2D_RECT_F {
+                                left: tile.left + inner * 0.08,
+                                right: split,
+                                ..tile
+                            },
                             &white,
                         )?;
-                        self.tile_text(
+                        self.tile_text_aligned(
                             dc,
                             &format!("{percent}%"),
                             text_font(),
-                            DWRITE_FONT_WEIGHT_SEMI_BOLD,
-                            inner * 0.24,
-                            band(0.56, 0.94),
-                            &soft,
+                            DWRITE_FONT_WEIGHT_NORMAL,
+                            inner * 0.36,
+                            D2D_RECT_F {
+                                left: split,
+                                ..tile
+                            },
+                            &white,
+                            DWRITE_TEXT_ALIGNMENT_LEADING,
                         )?;
                     }
                     TileFace::Glyph(symbol) => {
