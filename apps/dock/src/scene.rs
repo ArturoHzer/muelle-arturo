@@ -152,6 +152,24 @@ impl Theme {
         }
     }
 
+    /// Versión de Arturo: la barra tipo Windows es mate y sólida, sin
+    /// desenfoque, reflejo ni lente. Devuelve también su línea de arriba.
+    fn solid_bar(self) -> (Self, Color) {
+        let (tint, line) = if self.light {
+            (rgba(243, 243, 243, 255), rgba(218, 218, 218, 255))
+        } else {
+            (rgba(32, 32, 32, 255), rgba(58, 58, 58, 255))
+        };
+        let bar = Self {
+            glass: false,
+            lens: false,
+            sheen: 0,
+            tint,
+            ..self
+        };
+        (bar, line)
+    }
+
     /// The menu bar: the same material, a little denser so that the clock
     /// and the status items stay readable over any wallpaper.
     pub(crate) fn for_bar(look: Look) -> Self {
@@ -888,14 +906,17 @@ impl Scene {
             outline,
             rim,
             rim_geometry,
-        } = GlassSurface::build(gfx, theme, radius, stroke, frame.edge)?;
+        } = {
+            let surface = if flat { theme.solid_bar().0 } else { theme };
+            GlassSurface::build(gfx, surface, radius, stroke, frame.edge)?
+        };
         if flat {
             // En vez del borde brillante, una sola línea fina arriba.
             rim.SetIsVisible(false)?;
             let line = c.CreateSpriteVisual()?;
             line.SetRelativeSizeAdjustment(v2(1.0, 0.0))?;
             line.SetSize(v2(0.0, stroke.round()))?;
-            line.SetBrush(&c.CreateColorBrushWithColor(rgba(255, 255, 255, 36))?)?;
+            line.SetBrush(&c.CreateColorBrushWithColor(theme.solid_bar().1)?)?;
             glass.Children()?.InsertAtTop(&line)?;
         }
         layers.InsertAtTop(&glass)?;

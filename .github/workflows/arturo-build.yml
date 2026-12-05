@@ -18,6 +18,7 @@ jobs:
       - run: cargo test -p muelle-shell hidden_icons_flyout
       - run: cargo test -p muelle-shell screen
       - run: cargo test -p muelle flight
+      - run: cargo test -p muelle solid_bar
       - run: cargo build --release -p muelle
       - uses: actions/upload-artifact@v4
         with:

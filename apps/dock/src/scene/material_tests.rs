@@ -305,3 +305,19 @@ fn liquid_glass_has_a_quieter_centre_and_readable_panels_in_both_palettes() {
         assert!(!frosted.lens);
     }
 }
+
+#[test]
+fn solid_bar_has_no_glass_in_any_material() {
+    for material in Material::ALL {
+        for light in [false, true] {
+            let (bar, line) = Theme::new(Look {
+                material,
+                light,
+                glass: true,
+            })
+            .solid_bar();
+            assert!(!bar.glass && !bar.lens && bar.sheen == 0);
+            assert_eq!((bar.tint.A, line.A), (255, 255));
+        }
+    }
+}
