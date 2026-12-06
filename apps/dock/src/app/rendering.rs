@@ -21,7 +21,7 @@ use crate::scene::{Drag, Frame, Scene, SceneInput, SlotContent, Theme};
 use super::{
     App, BADGE_CORNER, BOUNCE_HEIGHT, CLOCK_ID, DESKTOP_ID, ENTER_HALO, Entry, FLOAT_MARGIN,
     LABEL_ROOM, LEAVE_HALO, RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role,
-    SHADOW_ROOM, SIDE_LABEL_MAX, START_ID, STATUS_BLUETOOTH_ID, STATUS_ID, STATUS_NET_ID,
+    SHADOW_ROOM, SIDE_LABEL_MAX, START_ID, STATUS_BATTERY_ID, STATUS_BLUETOOTH_ID, STATUS_ID, STATUS_NET_ID,
     PERIPHERAL_ID_PREFIX, STATUS_TRAY_ID, STATUS_VOLUME_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER, USAGE_ID_PREFIX, place,
     window_id, window_of,
 };
@@ -129,6 +129,9 @@ impl App {
                 for index in 0..peripherals.unwrap_or(0) {
                     let id = format!("{PERIPHERAL_ID_PREFIX}{index}");
                     entries.push(icon(&id, Role::Status, false));
+                }
+                if muelle_shell::system::battery().is_some() {
+                    entries.push(icon(STATUS_BATTERY_ID, Role::Status, false));
                 }
                 entries.push(icon(STATUS_NET_ID, Role::Status, false));
                 entries.push(icon(STATUS_VOLUME_ID, Role::Status, false));

@@ -65,6 +65,28 @@ pub(crate) mod glyph {
     pub const MOUSE: char = '\u{E962}';
     pub const KEYBOARD: char = '\u{E765}';
     pub const BATTERY: char = '\u{E83F}';
+
+    /// La pila que se va vaciando, como la de Windows, con rayo si carga.
+    pub fn battery(percent: u8, charging: bool) -> char {
+        let level = u32::from(percent.min(100)) / 10;
+        let code = match (charging, level) {
+            (false, 10) => 0xE83F,
+            (false, level) => 0xE850 + level,
+            (true, 9..) => 0xE83E,
+            (true, level) => 0xE85A + level,
+        };
+        char::from_u32(code).unwrap_or(BATTERY)
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn battery_glyph_follows_the_level() {
+        assert_eq!(battery(100, false), BATTERY);
+        assert_eq!(battery(5, false), '\u{E850}');
+        assert_eq!(battery(77, false), '\u{E857}');
+        assert_eq!(battery(77, true), '\u{E861}');
+        assert_eq!(battery(95, true), '\u{E83E}');
+    }
 }
 
 impl Gfx {

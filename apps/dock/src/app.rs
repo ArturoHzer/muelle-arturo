@@ -297,6 +297,8 @@ const DESKTOP_ID: &str = "muelle:desktop";
 /// mouse y teclado; empiezan como los de estado y se dibujan igual.
 const STATUS_TRAY_ID: &str = "muelle:status:tray";
 const PERIPHERAL_ID_PREFIX: &str = "muelle:status:peripheral:";
+/// Versión de Arturo: la batería de la laptop, junto a las de los periféricos.
+const STATUS_BATTERY_ID: &str = "muelle:status:battery";
 /// Versión de Arturo: un mosaico de uso por IA, a la izquierda de la barra.
 const USAGE_ID_PREFIX: &str = "muelle:ai:";
 /// Versión de Arturo: el uso de IA y el Bluetooth avisan al dock.

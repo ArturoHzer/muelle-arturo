@@ -11,7 +11,7 @@ use crate::{
 };
 
 use super::{
-    App, Asset, CLOCK_ID, DESKTOP_ID, GROUP_LABEL_CHARS, Role, START_ID, STATUS_BLUETOOTH_ID,
+    App, Asset, CLOCK_ID, DESKTOP_ID, GROUP_LABEL_CHARS, Role, START_ID, STATUS_BATTERY_ID, STATUS_BLUETOOTH_ID,
     PERIPHERAL_ID_PREFIX, STATUS_ID, STATUS_NET_ID, STATUS_TRAY_ID, STATUS_VOLUME_ID, USAGE_ID_PREFIX, WINDOW_TITLE_CHARS,
     preferences::explorer_id, shorten, window_of,
 };
@@ -41,6 +41,7 @@ impl App {
         self.assets.remove(STATUS_NET_ID);
         self.assets.remove(STATUS_VOLUME_ID);
         self.assets.remove(STATUS_BLUETOOTH_ID);
+        self.assets.remove(STATUS_BATTERY_ID);
         self.refresh()
     }
 
@@ -254,7 +255,13 @@ impl App {
                     .strip_prefix(PERIPHERAL_ID_PREFIX)
                     .and_then(|index| index.parse::<usize>().ok())
                     .and_then(|index| self.peripherals.as_ref()?.devices().into_iter().nth(index));
+                let laptop = muelle_shell::system::battery();
+                let (percent, charging) = laptop.as_ref().map_or((0, false), |b| (b.percent, b.charging));
                 let face = match id.as_str() {
+                    STATUS_BATTERY_ID => TileFace::Peripheral {
+                        symbol: glyph::battery(percent, charging),
+                        percent,
+                    },
                     _ if peripheral.is_some() => {
                         let device = peripheral.as_ref();
                         TileFace::Peripheral {
@@ -283,6 +290,8 @@ impl App {
                     _ => TileFace::Desktop,
                 };
                 let name = match id.as_str() {
+                    STATUS_BATTERY_ID if charging => format!("Batería · {percent}% · cargando"),
+                    STATUS_BATTERY_ID => format!("Batería · {percent}%"),
                     _ if peripheral.is_some() => peripheral
                         .map(|d| format!("{} · {}%", d.name, d.percent))
                         .unwrap_or_default(),
@@ -502,7 +511,7 @@ pub(super) fn tile_aspect(id: &str, taskbar: bool) -> f32 {
         1.6
     } else if id == CLOCK_ID {
         2.2
-    } else if id.starts_with(PERIPHERAL_ID_PREFIX) {
+    } else if id.starts_with(PERIPHERAL_ID_PREFIX) || id == STATUS_BATTERY_ID {
         1.6
     } else if id.starts_with(STATUS_ID) || id == DESKTOP_ID {
         0.62
