@@ -118,11 +118,13 @@ impl App {
     ) {
         let light = look.light;
         let taskbar = self.taskbar_mode();
-        if self.assets_for != Some((scale, look, wanted, edge, taskbar)) {
+        // Renderizar desde el original al tamaño final, sin reducir la textura del zoom.
+        let compact_side = crate::scene::compact_side(rest as f32).round().max(1.0) as u32;
+        if self.assets_for != Some((scale, look, wanted, rest, edge, taskbar)) {
             self.assets.clear();
             self.remove_label = None;
             self.placeholder = None;
-            self.assets_for = Some((scale, look, wanted, edge, taskbar));
+            self.assets_for = Some((scale, look, wanted, rest, edge, taskbar));
         }
         if self.remove_label.is_none() {
             self.remove_label = self.gfx.label_brush(text().remove, scale, light, edge).ok();
@@ -186,6 +188,7 @@ impl App {
                 self.assets.insert(
                     id.clone(),
                     Asset {
+                        compact: None,
                         icon,
                         label,
                         drawn_for: entry.members.clone(),
@@ -233,6 +236,7 @@ impl App {
                 self.assets.insert(
                     id.clone(),
                     Asset {
+                        compact: None,
                         icon,
                         label,
                         drawn_for: Vec::new(),
@@ -313,6 +317,7 @@ impl App {
                 self.assets.insert(
                     id.clone(),
                     Asset {
+                        compact: None,
                         icon,
                         label,
                         drawn_for: Vec::new(),
@@ -343,6 +348,7 @@ impl App {
                 self.assets.insert(
                     id.clone(),
                     Asset {
+                        compact: None,
                         icon: None,
                         label,
                         drawn_for: Vec::new(),
@@ -356,6 +362,7 @@ impl App {
                 self.assets.insert(
                     id.clone(),
                     Asset {
+                        compact: taskbar.then(|| self.gfx.start_brush(compact_side, true).ok()).flatten(),
                         icon,
                         label,
                         drawn_for: Vec::new(),
@@ -383,6 +390,12 @@ impl App {
             self.assets.insert(
                 id.clone(),
                 Asset {
+                    compact: if taskbar {
+                        visual.and_then(|v| {
+                            let original = v.unbadged.as_ref().unwrap_or(&v.icon);
+                            self.gfx.icon_brush(original, compact_side).ok()
+                        })
+                    } else { None },
                     icon,
                     label,
                     drawn_for: Vec::new(),

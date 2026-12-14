@@ -369,6 +369,7 @@ fn reflection_axis(edge: DockEdge) -> (Vector2, Vector2) {
 
 #[derive(Clone, Copy, Default)]
 pub struct SlotContent<'a> {
+    pub compact: Option<&'a CompositionSurfaceBrush>,
     pub icon: Option<&'a CompositionSurfaceBrush>,
     pub label: Option<&'a LabelBrush>,
     pub running: bool,
@@ -816,7 +817,18 @@ impl Label {
     }
 }
 
+pub(crate) fn compact_side(button: f32) -> f32 {
+    button * (22.0 / 36.0)
+}
+
+struct IconSizes {
+    compact: CompositionSurfaceBrush,
+    zoom: CompositionSurfaceBrush,
+    showing_compact: Cell<bool>,
+}
+
 pub struct Scene {
+    sizes: Vec<Option<IconSizes>>,
     pub root: ContainerVisual,
     frame: DockFrame,
     height: f32,
@@ -1036,6 +1048,13 @@ impl Scene {
             label_gap: 8.0 * scale,
             indicator_size,
             indicator_y: layout.height - if flat { (7.0 * scale).round() } else { indicator_size + (2.0 * scale).round() },
+            sizes: input.contents.iter().map(|item| {
+                Some(IconSizes {
+                    compact: item.compact?.clone(),
+                    zoom: item.icon?.clone(),
+                    showing_compact: Cell::new(false),
+                })
+            }).collect(),
             compact_icons: layout.slots.iter().enumerate().map(|(i,slot)| {
                 slot.kind == ItemKind::Icon && layout.center.is_some_and(|(l,r)| i >= l && i < r)
             }).collect(),
@@ -1222,10 +1241,17 @@ impl Scene {
             });
 
             let (x,y,width,height) = if self.compact_icons[index] {
-                let side = width * (22.0 / 36.0);
+                let side = compact_side(width);
                 (x + (width - side) / 2.0, y + (height - side) / 2.0 - self.scale, side, side)
             } else { (x,y,width,height) };
             if let Some(visual) = self.slots.get(index) {
+                if let Some(sizes) = &self.sizes[index] {
+                    let compact = width <= (22.0 * self.scale).round() + 0.5;
+                    if sizes.showing_compact.get() != compact {
+                        visual.SetBrush(if compact { &sizes.compact } else { &sizes.zoom })?;
+                        sizes.showing_compact.set(compact);
+                    }
+                }
                 visual.SetOffset(v3(fit(x), fit(y)))?;
                 visual.SetSize(v2(fit(width), fit(height)))?;
                 let opacity = match dragged {

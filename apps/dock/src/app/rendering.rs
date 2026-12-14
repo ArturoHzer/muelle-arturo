@@ -499,6 +499,7 @@ impl App {
                     .and_then(|window| self.assets.get(&window.app_id))
                     .and_then(|asset| asset.icon.as_ref());
                 SlotContent {
+                    compact: asset.and_then(|asset| asset.compact.as_ref()),
                     icon: asset.and_then(|asset| asset.icon.as_ref()),
                     label: asset.and_then(|asset| asset.label.as_ref()),
                     running: entry.running && self.config.show_indicators,
