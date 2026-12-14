@@ -6,7 +6,7 @@ use muelle_shell::{icons::IconImage, recycle_bin, tracker};
 
 use crate::{
     assets::fallback_name,
-    gfx::{TileFace, tiles_glyph as glyph},
+    gfx::tiles::{TileFace, glyph},
     strings::text,
 };
 
