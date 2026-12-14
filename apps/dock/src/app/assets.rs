@@ -23,7 +23,7 @@ impl App {
         self.check_companion()?;
         // Cada 30 s: qué IA están abiertas (el uso se consulta cada 5 min).
         self.usage_ticks = self.usage_ticks.wrapping_add(1);
-        if self.usage_ticks % 6 == 0 {
+        if self.usage_ticks.is_multiple_of(6) {
             self.tick_usage(false);
         }
         if !(self.config.show_clock || self.config.show_status) {
