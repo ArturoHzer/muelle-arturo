@@ -441,6 +441,11 @@ impl Companion {
 
     /// Whether its next dock round ends with a visit to the menu bar.
     pub fn set_trip_due(&mut self, due: bool) {
+        // La barra pudo ocultarse después de programar la ronda. Cancelar
+        // antes del fundido, nunca a mitad de un regreso desde la barra.
+        if !due && !self.on_bar() && self.script.front() == Some(&Act::Leave) {
+            self.script.clear();
+        }
         self.trip_due = due;
     }
 

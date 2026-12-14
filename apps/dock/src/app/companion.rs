@@ -87,24 +87,30 @@ impl App {
             }
             return;
         }
-        // On the dock it needs the dock at rest and left alone.
+        // En la barra fija, el zoom y la vista previa no cambian el borde.
+        let fixed = self.taskbar_mode();
+        let free = !self.hovering
+            && self.amount.value == 0.0
+            && self.press.is_none()
+            && self.preview.is_none();
         let dock_ready = self.moving_since.is_none()
             && self.slide.target == 0.0
             && self.slide.value == 0.0
             && self.slide.is_settled()
-            && !self.hovering
-            && self.amount.value == 0.0
-            && self.press.is_none()
+            && (fixed || free)
             && self.drag.is_none()
             && !self.drag_over
-            && self.preview.is_none()
             && self.group_view.is_none();
-        let walkway = self.menubar.as_ref().and_then(|bar| {
-            bar.walkway()
-                .map(|(rect, scale)| (rect, scale, bar.window()))
-        });
+        let walkway = self
+            .menubar
+            .as_ref()
+            .filter(|_| self.config.menu_bar)
+            .and_then(|bar| {
+                bar.walkway()
+                    .map(|(rect, scale)| (rect, scale, bar.window()))
+            });
         if self.companion.on_bar && walkway.is_none() {
-            if wanted && self.companion.paused_at.is_some() {
+            if wanted && self.config.menu_bar && self.companion.paused_at.is_some() {
                 // Keep the retained clocks stopped until there is safe space.
                 return;
             }
@@ -153,7 +159,7 @@ impl App {
         let character = self.config.mascot_character;
         let Some((place, scale, owner)) = context else {
             self.suspend_companion();
-            if wanted && motion {
+            if wanted && motion && self.config.menu_bar {
                 self.wake_companion_for_trip();
             }
             return;
@@ -307,8 +313,37 @@ impl App {
     fn companion_failed(&mut self, error: &anyhow::Error) {
         self.suspend_companion();
         // Never retry a broken graphics/window resource on each render frame.
-        self.companion.retry_after = Some(Instant::now() + Duration::from_secs(60));
+        self.companion.retry_after = Some(Instant::now() + Duration::from_secs(2));
         muelle_shell::log::line(&format!("mascota permanente: {error:#}"));
+    }
+
+    /// El reloj sigue funcionando aunque se pierda el temporizador de animación.
+    pub(super) fn check_companion(&mut self) -> anyhow::Result<()> {
+        if !self.config.mascot
+            || !self.config.mascot_always_visible
+            || self.fullscreen
+            || self.companion.locked
+            || self.switching
+            || self.mascot.is_some()
+            || self.menu_open
+            || self.weather.popup.is_some()
+        {
+            return Ok(());
+        }
+        let now = Instant::now();
+        if self.companion.view.is_none() {
+            if self.companion.retry_after.is_none_or(|at| now >= at) {
+                self.sync_companion();
+            }
+        } else if self.companion.paused_at.is_none()
+            && self
+                .companion
+                .due
+                .is_some_and(|due| now.saturating_duration_since(due) > Duration::from_secs(1))
+        {
+            self.companion_tick()?;
+        }
+        Ok(())
     }
 
     pub(super) fn companion_tick(&mut self) -> anyhow::Result<()> {
@@ -333,8 +368,14 @@ impl App {
             .companion
             .next_trip
             .get_or_insert_with(|| Instant::now() + TRIP_EVERY);
+        let can_visit = self.config.menu_bar
+            && Instant::now() >= next_trip
+            && self
+                .menubar
+                .as_ref()
+                .is_some_and(|bar| bar.walkway().is_some());
         let result = self.companion.view.as_mut().map(|view| {
-            view.set_trip_due(Instant::now() >= next_trip);
+            view.set_trip_due(can_visit);
             view.advance(&self.gfx)
         });
         match result {
@@ -371,7 +412,8 @@ impl App {
     /// It left the dock for the menu bar, or the bar for the dock: it shows
     /// up there. With no room in the bar now, it comes back to the dock.
     fn travel_companion(&mut self) {
-        let to_bar = !self.companion.on_bar
+        let to_bar = self.config.menu_bar
+            && !self.companion.on_bar
             && self
                 .menubar
                 .as_ref()

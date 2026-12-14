@@ -18,7 +18,7 @@ use windows::Win32::{
     UI::WindowsAndMessaging::GetForegroundWindow,
 };
 
-fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
+pub(in crate::app) fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
     let metrics = Metrics::DEFAULT;
     let mut layout = layout(&[ItemKind::Icon; 2], &metrics);
     crate::weather::reserve(&mut layout, &metrics, edge);

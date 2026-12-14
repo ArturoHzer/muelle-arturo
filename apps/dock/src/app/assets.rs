@@ -19,6 +19,7 @@ use super::{
 impl App {
     /// Versión de Arturo: vuelve a dibujar el reloj y el estado cuando cambian.
     pub(super) fn tick_tiles(&mut self) -> Result<()> {
+        self.check_companion()?;
         // Cada 30 s: qué IA están abiertas (el uso se consulta cada 5 min).
         self.usage_ticks = self.usage_ticks.wrapping_add(1);
         if self.usage_ticks % 6 == 0 {

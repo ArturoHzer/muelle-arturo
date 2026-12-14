@@ -9,6 +9,7 @@ use anyhow::Result;
 fn mount(fixture: &mut Fixture) -> Result<Place> {
     let app = &mut fixture.app;
     app.config.mascot = true;
+    app.config.menu_bar = true;
     app.config.mascot_always_visible = true;
     let place = Place::Bar {
         left: -32000,
@@ -138,5 +139,63 @@ fn native_paused_mascot_waits_for_bar_space_and_disposes_on_opt_out() -> Result<
             && app.companion.due.is_none()
             && app.companion.wake.is_none()
     );
+    Ok(())
+}
+
+#[test]
+#[ignore = "Ventana de prueba fuera de la pantalla, sin modificar el dock instalado"]
+fn native_aorus_hover_recovery_and_fullscreen() -> Result<()> {
+    use muelle_core::frame::DockEdge;
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    app.config.mascot = true;
+    app.config.mascot_always_visible = true;
+    app.config.menu_bar = false;
+    app.config.taskbar_layout = true;
+    app.config.dock_position = muelle_config::DockPosition::Bottom;
+    crate::app::weather::input_tests::mount(app, DockEdge::Bottom)?;
+    app.sync_companion();
+    assert!(app.companion.view.is_some());
+    let initial = app.companion.due;
+    app.hovering = true;
+    app.amount.value = 1.0;
+    app.sync_companion();
+    assert!(app.companion.view.is_some());
+    assert_eq!(app.companion.due, initial);
+
+    // Dos rondas con el plazo de viaje vencido, pero sin barra superior.
+    let expired = Instant::now() - Duration::from_secs(3);
+    app.companion.next_trip = Some(expired);
+    for _ in 0..32 {
+        app.companion.due = Some(expired);
+        app.check_companion()?;
+        assert_ne!(app.companion.due, Some(expired));
+        assert_eq!(app.companion.next_trip, Some(expired));
+        assert!(app.companion.view.is_some());
+    }
+    app.suspend_companion();
+    app.companion.retry_after = Some(Instant::now() + Duration::from_secs(2));
+    app.check_companion()?;
+    assert!(app.companion.view.is_none());
+    app.companion.retry_after = Some(expired);
+    app.check_companion()?;
+    assert!(app.companion.view.is_some());
+    assert!(app.companion.retry_after.is_none());
+
+    app.fullscreen = true;
+    app.sync_companion();
+    app.check_companion()?;
+    assert!(app.companion.view.is_none());
+    assert!(app.companion.wake.is_none());
+    app.fullscreen = false;
+    app.sync_companion();
+    assert!(app.companion.view.is_some());
+    app.companion_locked(true);
+    app.check_companion()?;
+    assert!(app.companion.view.is_none());
+    app.companion_locked(false);
+    assert!(app.companion.view.is_some());
+    app.suspend_companion();
     Ok(())
 }
