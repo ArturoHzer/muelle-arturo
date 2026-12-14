@@ -503,13 +503,20 @@ mod dock_preferences_tests {
 
     #[test]
     fn dock_menu_toggles_the_selected_mode_without_creating_combined_policies() -> Result<()> {
-        for (auto_hide, smart_hide) in [(false, false), (true, false), (false, true), (true, true)]
-        {
+        for (taskbar_layout, auto_hide, smart_hide) in [
+            (false, false, false),
+            (false, true, false),
+            (false, false, true),
+            (false, true, true),
+            (true, false, false),
+            (true, true, true),
+        ] {
             let path = std::env::temp_dir().join(format!(
-                "muelle-hide-menu-{}-{auto_hide}-{smart_hide}.json",
+                "muelle-hide-menu-{}-{taskbar_layout}-{auto_hide}-{smart_hide}.json",
                 std::process::id()
             ));
             let config = Config {
+                taskbar_layout,
                 auto_hide,
                 smart_hide,
                 icon_size: 64,
@@ -520,7 +527,7 @@ mod dock_preferences_tests {
             let saved = save_dock_config(&path, &Roster::default(), &snapshot, true)?;
             assert_eq!(
                 (saved.auto_hide, saved.smart_hide),
-                (!(auto_hide || smart_hide), false)
+                (!(taskbar_layout || auto_hide || smart_hide), false)
             );
             assert_eq!(saved.icon_size, 64);
             let untouched = save_dock_config(&path, &Roster::default(), &snapshot, false)?;
