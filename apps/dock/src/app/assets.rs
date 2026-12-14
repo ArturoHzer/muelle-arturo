@@ -70,12 +70,20 @@ impl App {
         } else {
             usage.mark_inactive();
         }
-        let visible = usage.snapshot().visible_providers(active);
+        let snapshot = usage.snapshot();
+        let visible = snapshot.visible_providers(active);
+        let claude = crate::usage::Provider::Claude;
+        let expired = snapshot.get(claude).windows.is_empty()
+            && self.stage.as_ref().is_some_and(|stage| {
+                self.usage_visible.iter().position(|p| *p == claude)
+                    .and_then(|index| stage.key.tiles.1.get(index))
+                    .is_some_and(|values| !values.is_empty())
+            });
         let list: Vec<crate::usage::Provider> = crate::usage::Provider::ALL
             .into_iter()
             .filter(|provider| visible.has(*provider))
             .collect();
-        if list != self.usage_visible {
+        if expired || list != self.usage_visible {
             self.usage_visible = list;
             self.forget_usage_assets();
             let _ = self.refresh();

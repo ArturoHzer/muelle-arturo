@@ -1,5 +1,7 @@
 //! Claude Code's quota, with Claude Desktop's local reading as fallback.
 
+mod panel;
+
 use chrono::{DateTime, Utc};
 use reqwest::blocking::Client;
 use serde_json::Value;
@@ -19,6 +21,11 @@ pub(super) fn fetch_claude(client: &Client, desktop_active: bool) -> ProviderUsa
     let Some(path) = auth::claude_path(config.as_deref(), home.as_deref()) else {
         return unavailable();
     };
+    if config.as_ref().is_none_or(|dir| dir.as_os_str().is_empty())
+        && let Some(usage) = home.as_deref().and_then(panel::fetch)
+    {
+        return usage;
+    }
     let fetched = fetch_claude_at(client, &path, "https://api.anthropic.com/api/oauth/usage");
     desktop::fallback(fetched, desktop_active, config.as_deref(), || {
         let roaming = env::var_os("APPDATA").map(PathBuf::from);

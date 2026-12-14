@@ -74,7 +74,7 @@ pub struct ProviderUsage {
     pub state: State,
     pub windows: Vec<Window>,
     pub fetched_at: Option<SystemTime>,
-    /// Present only for a verified, passive Desktop observation; never a token.
+    /// Identidad verificada para una lectura de Desktop o del panel local.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) local_account: Option<LocalAccount>,
 }
@@ -107,10 +107,10 @@ impl ProviderUsage {
 
     fn local_expired(&self, now: SystemTime) -> bool {
         self.local_account.is_some()
-            && self
-                .fetched_at
+            && (self.fetched_at
                 .and_then(|time| now.duration_since(time).ok())
                 .is_none_or(|age| age > desktop::MAX_AGE)
+                || self.windows.iter().any(|w| w.resets_at.is_some_and(|t| t <= DateTime::<Utc>::from(now))))
     }
 
     fn expire_local(&mut self, now: SystemTime) {
