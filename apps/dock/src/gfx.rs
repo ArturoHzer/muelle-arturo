@@ -1030,7 +1030,7 @@ impl Gfx {
         })
     }
 
-    pub fn start_brush(&self, side: u32) -> Result<CompositionSurfaceBrush> {
+    pub fn start_brush(&self, side: u32, flat: bool) -> Result<CompositionSurfaceBrush> {
         let size = side as f32;
         self.draw(side, side, |dc| {
             // Same margin and corner ratio as a macOS app icon.
@@ -1076,6 +1076,17 @@ impl Gfx {
                     None,
                     &collection,
                 )?;
+                if flat {
+                    let pane = (size * 10.0 / 22.0).round();
+                    for left in [0.0, size - pane] {
+                        for top in [0.0, size - pane] {
+                            dc.FillRectangle(&D2D_RECT_F {
+                                left, top, right: left + pane, bottom: top + pane,
+                            }, &gradient);
+                        }
+                    }
+                    return Ok(());
+                }
                 dc.FillRoundedRectangle(
                     &D2D1_ROUNDED_RECT {
                         rect: tile,

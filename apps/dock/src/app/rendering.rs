@@ -290,9 +290,11 @@ impl App {
 
         let scale = monitor.scale;
         let max_scale = key.max_scale;
-        let (gap, padding) = key.density.spacing();
+        // Botones de 36 px, con 4 px arriba y abajo. El icono se dibuja aparte.
+        let taskbar = self.taskbar_mode() && edge == DockEdge::Bottom;
+        let (gap, padding) = if taskbar { (6.0, 4.0) } else { key.density.spacing() };
         let mut metrics = Metrics {
-            icon: key.icon_size as f32,
+            icon: if taskbar { 36.0 } else { key.icon_size as f32 },
             gap,
             padding,
             ..Metrics::DEFAULT
@@ -312,7 +314,6 @@ impl App {
         let kinds: Vec<ItemKind> = key.entries.iter().map(|entry| entry.kind).collect();
         // Barra completa tipo Windows: IA a la izquierda, apps al centro y
         // bandeja a la derecha, de orilla a orilla y pegada abajo.
-        let taskbar = self.taskbar_mode() && edge == DockEdge::Bottom;
         let tray_left = key
             .entries
             .iter()
@@ -695,6 +696,13 @@ impl App {
             self.amount.value,
             &stage.magnifier,
         );
+        if stage.layout.center.is_some() {
+            let front = super::LAST_FRONT.load(std::sync::atomic::Ordering::Relaxed);
+            stage.scene.active = self.windows.iter().find(|w| w.hwnd == front).and_then(|w| {
+                self.entries.iter().position(|e| e.running &&
+                    (e.id.as_ref() == Some(&w.app_id) || e.members.contains(&w.app_id)))
+            });
+        }
         let now = Instant::now();
         if let Some(motion) = &stage.reorder {
             let elapsed = now.saturating_duration_since(motion.started);

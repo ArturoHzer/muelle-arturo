@@ -215,10 +215,21 @@ impl App {
             self.suspend_weather_view();
             return;
         };
-        let Some(placement) = stage.weather_place else {
+        let Some(mut placement) = stage.weather_place else {
             self.suspend_weather_view();
             return;
         };
+        // Extender el clima solo sobre espacio libre, sin mover los botones.
+        if placement.flat && self.weather.hovering
+            && let Some((first, end)) = stage.layout.center
+        {
+            let r = &mut placement.bounds;
+            let limit = if first < end {
+                stage.key.screen.left + stage.layout.slots[first].rect.x as i32 - 8
+            } else { stage.key.screen.right };
+            let expanded = r.left + (240.0 * stage.scale).round() as i32;
+            r.right = r.right.max(expanded.min(limit));
+        }
         let now = Instant::now();
         let cached = self.weather.service.cached(now);
         let cache_kind = cached.as_ref().map_or(0, |c| if c.stale { 2 } else { 1 });
@@ -580,6 +591,9 @@ impl App {
                 unsafe {
                     let _ = KillTimer(Some(self.input), HIDE_TIMER);
                 }
+            }
+            if self.taskbar_mode() {
+                self.sync_weather();
             }
             if event == 0 && self.config.hides_automatically() {
                 unsafe {

@@ -823,6 +823,9 @@ pub struct Scene {
     stroke: f32,
     label_gap: f32,
     indicator_size: f32,
+    compact_icons: Vec<bool>,
+    pub active: Option<usize>,
+    selection: Option<ShapeVisual>,
     indicator_y: f32,
     frames: [Visual; 3],
     outline: CompositionRoundedRectangleGeometry,
@@ -866,6 +869,7 @@ impl Scene {
         } else {
             size.X
         };
+        let length = if self.compact_icons[index] { length * 36.0 / 22.0 } else { length };
         Some(along - length / 2.0)
     }
 
@@ -925,7 +929,34 @@ impl Scene {
         // Children are placed in window coordinates through `frame`.
         let content = c.CreateContainerVisual()?;
         let children = content.Children()?;
-        let indicator_size = (4.0 * scale).round();
+        let indicator_size = (if flat { 6.0 } else { 4.0 } * scale).round();
+        let rounded = |w: f32, h: f32, radius: f32, color: Color| -> Result<ShapeVisual> {
+            let rect = c.CreateRoundedRectangleGeometry()?;
+            rect.SetSize(v2(w, h))?;
+            rect.SetCornerRadius(v2(radius, radius))?;
+            let shape = c.CreateSpriteShapeWithGeometry(&rect)?;
+            shape.SetFillBrush(&c.CreateColorBrushWithColor(color)?)?;
+            let visual = c.CreateShapeVisual()?;
+            visual.SetSize(v2(w, h))?;
+            visual.Shapes()?.Append(&shape)?;
+            Ok(visual)
+        };
+        let selection = if flat {
+            let plate = rounded(38.0 * scale, 36.0 * scale, 5.0 * scale,
+                if theme.light { rgba(0,0,0,18) } else { rgba(255,255,255,18) })?;
+            let line = rounded(16.0 * scale, 3.0 * scale, 1.5 * scale, rgba(96,205,255,255))?;
+            line.SetOffset(v3((11.0 * scale).round(), (33.0 * scale).round()))?;
+            plate.Children()?.InsertAtTop(&line)?;
+            plate.SetIsVisible(false)?;
+            children.InsertAtTop(&plate)?;
+            if let Some(x) = layout.widget_x.filter(|_| layout.center.is_some_and(|(l,_)| l > 0)) {
+                let divider = rounded(1.0, 20.0 * scale, 0.0, rgba(160,160,160,85))?;
+                let pos = frame.rect(Rect { x: x.round(), y: (layout.height - 20.0 * scale) / 2.0, width: 1.0, height: 20.0 * scale });
+                divider.SetOffset(v3(pos.x.round(), pos.y.round()))?;
+                children.InsertAtTop(&divider)?;
+            }
+            Some(plate)
+        } else { None };
         let dot = c.CreateEllipseGeometry()?;
         dot.SetCenter(v2(indicator_size / 2.0, indicator_size / 2.0))?;
         dot.SetRadius(v2(indicator_size / 2.0, indicator_size / 2.0))?;
@@ -969,7 +1000,11 @@ impl Scene {
                 None => None,
             });
 
-            indicators.push(if item.running {
+            indicators.push(if item.running && flat {
+                let line = rounded(indicator_size, (3.0 * scale).round(), 1.5 * scale, rgba(160,160,160,255))?;
+                children.InsertAtTop(&line)?;
+                Some(line)
+            } else if item.running {
                 let shape = c.CreateSpriteShapeWithGeometry(&dot)?;
                 shape.SetFillBrush(&dot_brush)?;
                 let visual = c.CreateShapeVisual()?;
@@ -1000,7 +1035,12 @@ impl Scene {
             stroke,
             label_gap: 8.0 * scale,
             indicator_size,
-            indicator_y: layout.height - indicator_size - (2.0 * scale).round(),
+            indicator_y: layout.height - if flat { (7.0 * scale).round() } else { indicator_size + (2.0 * scale).round() },
+            compact_icons: layout.slots.iter().enumerate().map(|(i,slot)| {
+                slot.kind == ItemKind::Icon && layout.center.is_some_and(|(l,r)| i >= l && i < r)
+            }).collect(),
+            active: None,
+            selection,
             frames: [shadow_host.cast()?, glass.cast()?, rim.cast()?],
             outline,
             rim_geometry,
@@ -1137,6 +1177,19 @@ impl Scene {
         self.rim_geometry
             .SetSize(v2(size.X - self.stroke, size.Y - self.stroke))?;
 
+        if let Some(plate) = &self.selection {
+            let selected = self.active.filter(|&i| self.indicators.get(i).is_some_and(Option::is_some)
+                && !drag.is_some_and(|d| d.index == i)).and_then(|i| state.rects.get(i));
+            plate.SetIsVisible(selected.is_some())?;
+            if let Some(rect) = selected {
+                let p = place(Rect {
+                    x: rect.x + rect.width / 2.0 - 19.0 * self.scale,
+                    y: (self.height - 36.0 * self.scale) / 2.0,
+                    width: 38.0 * self.scale, height: 36.0 * self.scale,
+                });
+                plate.SetOffset(v3(fit(p.x), fit(p.y)))?;
+            }
+        }
         for (index, rect) in state.rects.iter().enumerate() {
             let Rect {
                 x,
@@ -1168,6 +1221,10 @@ impl Scene {
                 height,
             });
 
+            let (x,y,width,height) = if self.compact_icons[index] {
+                let side = width * (22.0 / 36.0);
+                (x + (width - side) / 2.0, y + (height - side) / 2.0 - self.scale, side, side)
+            } else { (x,y,width,height) };
             if let Some(visual) = self.slots.get(index) {
                 visual.SetOffset(v3(fit(x), fit(y)))?;
                 visual.SetSize(v2(fit(width), fit(height)))?;
@@ -1243,7 +1300,7 @@ impl Scene {
                 )?;
             }
             if let Some(Some(indicator)) = self.indicators.get(index) {
-                indicator.SetIsVisible(dragged.is_none())?;
+                indicator.SetIsVisible(dragged.is_none() && self.active != Some(index))?;
                 indicator.SetOffset(v3(fit(dot.x), fit(dot.y)))?;
             }
             if let Some(Some(label)) = self.labels.get(index) {

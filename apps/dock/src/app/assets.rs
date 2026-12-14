@@ -351,7 +351,7 @@ impl App {
                 continue;
             }
             if id == START_ID {
-                let icon = self.gfx.start_brush(wanted).ok();
+                let icon = self.gfx.start_brush(wanted, taskbar).ok();
                 let label = self.gfx.label_brush(text().start, scale, light, edge).ok();
                 self.assets.insert(
                     id.clone(),
@@ -514,7 +514,7 @@ pub(super) fn tile_aspect(id: &str, taskbar: bool) -> f32 {
     } else if id.starts_with(PERIPHERAL_ID_PREFIX) || id == STATUS_BATTERY_ID {
         1.6
     } else if id.starts_with(STATUS_ID) || id == DESKTOP_ID {
-        0.62
+        0.83
     } else {
         1.0
     }

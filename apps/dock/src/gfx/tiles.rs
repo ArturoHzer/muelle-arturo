@@ -130,7 +130,7 @@ impl Gfx {
                                 text,
                                 text_font(),
                                 DWRITE_FONT_WEIGHT_NORMAL,
-                                inner * 0.36,
+                                (inner * 0.36).round(),
                                 area,
                                 &white,
                                 DWRITE_TEXT_ALIGNMENT_TRAILING,
@@ -199,7 +199,7 @@ impl Gfx {
                         let text = percent.map_or_else(|| "—".to_owned(), |p| format!("{p}%"));
                         let mut area = tile;
                         if let Some(logo) = logo {
-                            let side = inner * 0.46;
+                            let side = (inner * 0.46).round();
                             let top = tile.top + (inner - side) / 2.0;
                             super::draw_image_in(
                                 dc,
@@ -219,7 +219,7 @@ impl Gfx {
                             &text,
                             text_font(),
                             DWRITE_FONT_WEIGHT_SEMI_BOLD,
-                            inner * 0.33,
+                            (inner * 0.34).round(),
                             area,
                             &white,
                         )?;
@@ -246,7 +246,7 @@ impl Gfx {
                             &format!("{percent}%"),
                             text_font(),
                             DWRITE_FONT_WEIGHT_NORMAL,
-                            inner * 0.36,
+                            (inner * 0.36).round(),
                             D2D_RECT_F {
                                 left: split + inner * 0.1,
                                 ..tile

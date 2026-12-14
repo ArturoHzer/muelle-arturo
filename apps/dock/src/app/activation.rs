@@ -600,6 +600,8 @@ impl App {
         self.started = true;
         if attention_changed {
             self.sync_badge_visuals()?;
+        }
+        if attention_changed || self.taskbar_mode() {
             self.render()?;
         }
         // A foreground-window change may mean an app entered or exited full-screen mode.

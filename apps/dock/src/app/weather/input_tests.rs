@@ -541,3 +541,33 @@ fn native_alt_tab_without_a_followed_window_resumes_weather_refresh() -> Result<
     assert!(app.weather.pending.is_none() && app.weather.network.is_none());
     Ok(())
 }
+
+#[test]
+#[ignore = "Reproduce el movimiento en una ventana fuera de pantalla"]
+fn compact_weather_hover_aorus() -> Result<()> {
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    app.config.weather = true;
+    app.config.taskbar_layout = true;
+    app.config.dock_position = muelle_config::DockPosition::Bottom;
+    mount(app, DockEdge::Bottom)?;
+    let stage = app.stage.as_mut().ok_or_else(|| anyhow::anyhow!("stage"))?;
+    stage.layout.center = Some((0, 2));
+    stage.layout.slots[0].rect.x = 1470.0;
+    let place = stage.weather_place.as_mut().ok_or_else(|| anyhow::anyhow!("clima"))?;
+    place.flat = true;
+    place.bounds.right = place.bounds.left + 90;
+    place.bounds.bottom = place.bounds.top + 36;
+    app.sync_weather();
+    let hwnd = app.weather.card.as_ref().ok_or_else(|| anyhow::anyhow!("tarjeta"))?.hwnd();
+    for (event, width) in [(1, 240), (0, 90)] {
+        app.weather_event(hwnd, event)?;
+        let card = app.weather.card.as_ref().ok_or_else(|| anyhow::anyhow!("tarjeta"))?;
+        let r = card.key.placement.bounds;
+        assert_eq!(r.right - r.left, width);
+        assert_eq!(r.bottom - r.top, 36);
+        assert_eq!(card.hwnd(), hwnd);
+    }
+    Ok(())
+}

@@ -287,24 +287,26 @@ fn with_unit(key: Key, model: &Model) -> String {
     )
 }
 
-/// Como el clima de la barra de Windows: dibujo, grados y estado, sin fondo.
+/// Como el clima de la barra de Windows: dibujo y grados, sin fondo.
 fn flat_surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
     let r = key.placement.bounds;
     let (width, height) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
     let root = gfx.compositor.CreateContainerVisual()?;
     root.SetSize(Vector2::new(width, height))?;
-    let u = height / 48.0;
-    let side = height * 0.85;
+    let u = height / 36.0;
+    let side = (20.0 * u).round();
     let icon = gfx.weather_icon(model.glyph, side / 40.0)?;
-    add(gfx, &root, &icon, 0.0, (height - side) / 2.0, side, side)?;
-    let x = side + 8.0 * u;
-    let room = (width - x).max(1.0);
-    let degrees = with_unit(key, model);
-    // Misma letra y renglones que el reloj de la barra.
-    for (text, y, opacity) in [(degrees.as_str(), 2.5, 1.0), (model.title.as_str(), 23.5, 0.9)] {
-        let brush = gfx.text_brush_fitted(text, u, 16.5, false, Ink::Light, room)?;
-        label(gfx, &root, brush, x, y * u, opacity)?;
+    let x = (14.0 * u).round();
+    add(gfx, &root, &icon, x, ((height - side) / 2.0).round(), side, side)?;
+    let x = x + side + (6.0 * u).round();
+    let mut degrees = with_unit(key, model).replace('°', " °");
+    if width > 3.5 * height {
+        degrees.push_str(" · ");
+        degrees.push_str(&model.title);
     }
+    let brush = gfx.text_brush_fitted(&degrees, u, 12.0, true, Ink::Light, (width - x).max(1.0))?;
+    let y = ((height - brush.height) / 2.0).round();
+    label(gfx, &root, brush, x, y, 1.0)?;
     Ok(root)
 }
 
