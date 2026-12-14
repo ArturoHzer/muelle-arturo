@@ -80,10 +80,13 @@ fn uuid(value: &str) -> bool {
 
 /// Comprueba la cuenta elegida para la lectura del panel sin compartirla con él.
 pub(super) fn matches_code(home: &Path, expected: &LocalAccount) -> bool {
-    uuid(&expected.account) && uuid(&expected.organization)
+    uuid(&expected.account)
+        && uuid(&expected.organization)
         && read_json::<CodeConfig>(&home.join(".claude.json")).is_some_and(|c| {
             c.account.account.eq_ignore_ascii_case(&expected.account)
-                && c.account.organization.eq_ignore_ascii_case(&expected.organization)
+                && c.account
+                    .organization
+                    .eq_ignore_ascii_case(&expected.organization)
         })
 }
 

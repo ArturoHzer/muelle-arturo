@@ -17,9 +17,7 @@ use windows::Win32::{
 
 use super::{
     App, DRAG_POLL_MS, DRAG_TIMER, Entry, HIDE_DELAY_MS, HIDE_TIMER, LEAVE_HALO, LEAVE_RECHECK_MS,
-    LEAVE_TIMER, Outside, Press, Role,
-    preferences::save_settings,
-    window_of,
+    LEAVE_TIMER, Outside, Press, Role, preferences::save_settings, window_of,
 };
 
 pub(crate) fn primary_button_down() -> bool {
@@ -232,9 +230,10 @@ impl App {
     /// fixed items stay put. Explorer moves, but only Settings unpins it.
     pub(super) fn is_draggable(&self, entry: &Entry) -> bool {
         matches!(entry.role, Role::App | Role::Group)
-            && entry.id.as_ref().is_some_and(|id| {
-                self.roster.is_pinned(id) || self.roster.is_running(id)
-            })
+            && entry
+                .id
+                .as_ref()
+                .is_some_and(|id| self.roster.is_pinned(id) || self.roster.is_running(id))
     }
 
     pub(super) fn on_press(&mut self) -> Result<()> {
@@ -359,8 +358,7 @@ impl App {
         // SAFETY: Read-only query with a live point buffer.
         match &self.stage {
             Some(stage)
-                if id == super::STATUS_TRAY_ID
-                    && unsafe { GetCursorPos(&mut point) }.is_ok() =>
+                if id == super::STATUS_TRAY_ID && unsafe { GetCursorPos(&mut point) }.is_ok() =>
             {
                 Outside::HiddenIcons((point.x, stage.rest_zone.top))
             }

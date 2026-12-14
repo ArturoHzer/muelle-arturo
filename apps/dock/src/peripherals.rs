@@ -190,7 +190,9 @@ mod tests {
             vec![device("logi:unit:1", "Logitech B", 90)]
         ));
         assert_eq!(known, [device("logi:unit:1", "G305 Mouse", 90)]);
-        assert!(parse("Logitech wireless device  [Logitech receiver]  71%   (logi:C53F:1)").is_empty());
+        assert!(
+            parse("Logitech wireless device  [Logitech receiver]  71%   (logi:C53F:1)").is_empty()
+        );
     }
 
     #[test]

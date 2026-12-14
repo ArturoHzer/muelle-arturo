@@ -107,10 +107,14 @@ impl ProviderUsage {
 
     fn local_expired(&self, now: SystemTime) -> bool {
         self.local_account.is_some()
-            && (self.fetched_at
+            && (self
+                .fetched_at
                 .and_then(|time| now.duration_since(time).ok())
                 .is_none_or(|age| age > desktop::MAX_AGE)
-                || self.windows.iter().any(|w| w.resets_at.is_some_and(|t| t <= DateTime::<Utc>::from(now))))
+                || self
+                    .windows
+                    .iter()
+                    .any(|w| w.resets_at.is_some_and(|t| t <= DateTime::<Utc>::from(now))))
     }
 
     fn expire_local(&mut self, now: SystemTime) {

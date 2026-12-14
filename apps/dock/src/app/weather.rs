@@ -220,13 +220,16 @@ impl App {
             return;
         };
         // Extender el clima solo sobre espacio libre, sin mover los botones.
-        if placement.flat && self.weather.hovering
+        if placement.flat
+            && self.weather.hovering
             && let Some((first, end)) = stage.layout.center
         {
             let r = &mut placement.bounds;
             let limit = if first < end {
                 stage.key.screen.left + stage.layout.slots[first].rect.x as i32 - 8
-            } else { stage.key.screen.right };
+            } else {
+                stage.key.screen.right
+            };
             let expanded = r.left + (240.0 * stage.scale).round() as i32;
             r.right = r.right.max(expanded.min(limit));
         }

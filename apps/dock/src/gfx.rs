@@ -1080,9 +1080,15 @@ impl Gfx {
                     let pane = (size * 10.0 / 22.0).round();
                     for left in [0.0, size - pane] {
                         for top in [0.0, size - pane] {
-                            dc.FillRectangle(&D2D_RECT_F {
-                                left, top, right: left + pane, bottom: top + pane,
-                            }, &gradient);
+                            dc.FillRectangle(
+                                &D2D_RECT_F {
+                                    left,
+                                    top,
+                                    right: left + pane,
+                                    bottom: top + pane,
+                                },
+                                &gradient,
+                            );
                         }
                     }
                     return Ok(());

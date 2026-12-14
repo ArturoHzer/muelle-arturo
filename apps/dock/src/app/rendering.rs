@@ -20,10 +20,10 @@ use crate::scene::{Drag, Frame, Scene, SceneInput, SlotContent, Theme};
 
 use super::{
     App, BADGE_CORNER, BOUNCE_HEIGHT, CLOCK_ID, DESKTOP_ID, ENTER_HALO, Entry, FLOAT_MARGIN,
-    LABEL_ROOM, LEAVE_HALO, RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role,
-    SHADOW_ROOM, SIDE_LABEL_MAX, START_ID, STATUS_BATTERY_ID, STATUS_BLUETOOTH_ID, STATUS_ID, STATUS_NET_ID,
-    PERIPHERAL_ID_PREFIX, STATUS_TRAY_ID, STATUS_VOLUME_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER, USAGE_ID_PREFIX, place,
-    window_id, window_of,
+    LABEL_ROOM, LEAVE_HALO, PERIPHERAL_ID_PREFIX, RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP,
+    ReorderMotion, Role, SHADOW_ROOM, SIDE_LABEL_MAX, START_ID, STATUS_BATTERY_ID,
+    STATUS_BLUETOOTH_ID, STATUS_ID, STATUS_NET_ID, STATUS_TRAY_ID, STATUS_VOLUME_ID, Stage,
+    StageKey, TRIM_DELAY_MS, TRIM_TIMER, USAGE_ID_PREFIX, place, window_id, window_of,
 };
 
 /// One geometry source for every edge; the gap is already DPI-scaled by the caller.
@@ -118,7 +118,10 @@ impl App {
             // ni siquiera el que quedó suelto al ocultar Descargas y Papelera.
             if !self.taskbar_mode() {
                 entries.push(separator());
-            } else if entries.last().is_some_and(|e| e.kind == ItemKind::Separator) {
+            } else if entries
+                .last()
+                .is_some_and(|e| e.kind == ItemKind::Separator)
+            {
                 entries.pop();
             }
             if self.config.show_status && self.taskbar_mode() {
@@ -292,7 +295,11 @@ impl App {
         let max_scale = key.max_scale;
         // Botones de 36 px, con 4 px arriba y abajo. El icono se dibuja aparte.
         let taskbar = self.taskbar_mode() && edge == DockEdge::Bottom;
-        let (gap, padding) = if taskbar { (6.0, 4.0) } else { key.density.spacing() };
+        let (gap, padding) = if taskbar {
+            (6.0, 4.0)
+        } else {
+            key.density.spacing()
+        };
         let mut metrics = Metrics {
             icon: if taskbar { 36.0 } else { key.icon_size as f32 },
             gap,
@@ -700,8 +707,9 @@ impl App {
         if stage.layout.center.is_some() {
             let front = super::LAST_FRONT.load(std::sync::atomic::Ordering::Relaxed);
             stage.scene.active = self.windows.iter().find(|w| w.hwnd == front).and_then(|w| {
-                self.entries.iter().position(|e| e.running &&
-                    (e.id.as_ref() == Some(&w.app_id) || e.members.contains(&w.app_id)))
+                self.entries.iter().position(|e| {
+                    e.running && (e.id.as_ref() == Some(&w.app_id) || e.members.contains(&w.app_id))
+                })
             });
         }
         let now = Instant::now();

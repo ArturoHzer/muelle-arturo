@@ -249,9 +249,10 @@ impl App {
             .zip(&state.rects)
             .find(|(entry, rect)| {
                 matches!(entry.role, Role::App | Role::Group)
-                    && entry.id.as_ref().is_some_and(|other| {
-                        *other != id && self.roster.is_pinned(other)
-                    })
+                    && entry
+                        .id
+                        .as_ref()
+                        .is_some_and(|other| *other != id && self.roster.is_pinned(other))
                     && rect.x + rect.width / 2.0 > self.cursor
             })
             .and_then(|(entry, _)| entry.id.clone());

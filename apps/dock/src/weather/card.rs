@@ -297,7 +297,15 @@ fn flat_surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
     let side = (20.0 * u).round();
     let icon = gfx.weather_icon(model.glyph, side / 40.0)?;
     let x = (14.0 * u).round();
-    add(gfx, &root, &icon, x, ((height - side) / 2.0).round(), side, side)?;
+    add(
+        gfx,
+        &root,
+        &icon,
+        x,
+        ((height - side) / 2.0).round(),
+        side,
+        side,
+    )?;
     let x = x + side + (6.0 * u).round();
     let mut degrees = with_unit(key, model).replace('°', " °");
     if width > 3.5 * height {

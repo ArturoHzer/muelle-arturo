@@ -55,9 +55,7 @@ pub fn place(
         length(icon, frame.edge)
     };
     let rect = frame.rect(Rect {
-        x: layout
-            .widget_x
-            .unwrap_or(right - padding - length),
+        x: layout.widget_x.unwrap_or(right - padding - length),
         y: padding,
         width: length,
         height: icon,

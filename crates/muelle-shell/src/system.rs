@@ -399,14 +399,7 @@ pub fn taskbar_clock() -> (String, String) {
     // including the terminator (0 on failure).
     let (date_len, time_len) = unsafe {
         (
-            GetDateFormatEx(
-                None,
-                DATE_SHORTDATE,
-                None,
-                None,
-                Some(&mut date),
-                None,
-            ),
+            GetDateFormatEx(None, DATE_SHORTDATE, None, None, Some(&mut date), None),
             GetTimeFormatEx(None, TIME_NOSECONDS, None, None, Some(&mut time)),
         )
     };
