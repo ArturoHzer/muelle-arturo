@@ -323,6 +323,8 @@ pub fn set_window_transitions(hwnd: isize, enabled: bool) {
 pub struct Battery {
     /// 0..=100.
     pub percent: u8,
+    /// Corriente externa y carga efectiva pueden diferir al alcanzar el límite.
+    pub plugged_in: bool,
     pub charging: bool,
     pub saver: bool,
 }
@@ -331,18 +333,26 @@ pub struct Battery {
 #[must_use]
 pub fn battery() -> Option<Battery> {
     use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-    const NO_BATTERY: u8 = 128;
-    const UNKNOWN: u8 = 255;
     let mut status = SYSTEM_POWER_STATUS::default();
     // SAFETY: `status` is a valid structure the call fills in.
     unsafe { GetSystemPowerStatus(&mut status) }.ok()?;
-    let saver = energy_saver_on();
+    battery_status(status, energy_saver_on())
+}
+
+fn battery_status(
+    status: windows::Win32::System::Power::SYSTEM_POWER_STATUS,
+    saver: bool,
+) -> Option<Battery> {
+    const NO_BATTERY: u8 = 128;
+    const UNKNOWN: u8 = 255;
+    const CHARGING: u8 = 8;
     (status.BatteryFlag & NO_BATTERY == 0
         && status.BatteryFlag != UNKNOWN
         && status.BatteryLifePercent <= 100)
         .then_some(Battery {
             percent: status.BatteryLifePercent,
-            charging: status.ACLineStatus == 1,
+            plugged_in: status.ACLineStatus == 1,
+            charging: status.BatteryFlag & CHARGING != 0,
             saver,
         })
 }
@@ -457,4 +467,29 @@ mod language_tests {
             assert_eq!(ui_language_from_id(id), expected, "LANGID {id:04x}");
         }
     }
+}
+
+#[test]
+fn battery_status_distinguishes_charging_from_external_power() {
+    use windows::Win32::System::Power::SYSTEM_POWER_STATUS;
+    let read = |ac, flags, percent| {
+        battery_status(
+            SYSTEM_POWER_STATUS {
+                ACLineStatus: ac,
+                BatteryFlag: flags,
+                BatteryLifePercent: percent,
+                ..Default::default()
+            },
+            false,
+        )
+        .map(|b| (b.percent, b.plugged_in, b.charging))
+    };
+    assert_eq!(read(1, 0, 52), Some((52, true, false)));
+    assert_eq!(read(1, 8, 52), Some((52, true, true)));
+    assert_eq!(read(1, 9, 85), Some((85, true, true)));
+    assert_eq!(read(1, 1, 100), Some((100, true, false)));
+    assert_eq!(read(0, 2, 18), Some((18, false, false)));
+    assert_eq!(read(1, 255, 52), None);
+    assert_eq!(read(1, 128, 52), None);
+    assert_eq!(read(1, 8, 255), None);
 }

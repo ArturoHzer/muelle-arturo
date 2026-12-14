@@ -345,8 +345,9 @@ impl App {
     /// along the dock. Only on the change itself, never at startup.
     pub(super) fn power_moment(&mut self) {
         self.refresh_companion_motion();
+        let status = muelle_shell::system::battery();
         let now = (
-            muelle_shell::system::battery().map(|battery| battery.charging),
+            status.map(|battery| battery.plugged_in),
             muelle_shell::system::energy_saver_on(),
         );
         let before = self.power_seen.replace(now);
@@ -355,8 +356,8 @@ impl App {
             .charging_shown
             .is_none_or(|shown| shown.elapsed() >= CHARGING_AGAIN);
         let act = power_act(before, now, charging_allowed);
-        let battery =
-            muelle_shell::system::battery().map(|battery| (battery.percent, battery.charging));
+        // Al llegar al 100 %, Windows puede haber desactivado ya la carga.
+        let battery = status.map(|battery| (battery.percent, battery.plugged_in));
         // Read on every change, so the next one compares with this.
         let level = self.moments.battery(battery);
         if act.is_none()

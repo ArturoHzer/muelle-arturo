@@ -277,6 +277,7 @@ fn native_status_items_follow_windows_preferences_without_overrides() -> Result<
     };
     look.battery = Some(Battery {
         percent: 75,
+        plugged_in: false,
         charging: false,
         saver: false,
     });
