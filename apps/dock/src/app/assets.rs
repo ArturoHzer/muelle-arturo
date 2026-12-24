@@ -279,12 +279,15 @@ impl App {
                     STATUS_BATTERY_ID => TileFace::Peripheral {
                         symbol: glyph::battery(percent, charging),
                         percent,
+                        // Su símbolo ya trae el rayo.
+                        charging: false,
                     },
                     _ if peripheral.is_some() => {
                         let device = peripheral.as_ref();
                         TileFace::Peripheral {
                             symbol: device.map_or(glyph::BATTERY, |d| peripheral_glyph(&d.name)),
                             percent: device.map_or(0, |d| d.percent),
+                            charging: device.is_some_and(|d| d.charging),
                         }
                     }
                     STATUS_TRAY_ID => TileFace::Glyph(glyph::CHEVRON_UP),
@@ -311,7 +314,10 @@ impl App {
                     STATUS_BATTERY_ID if charging => format!("Batería · {percent}% · cargando"),
                     STATUS_BATTERY_ID => format!("Batería · {percent}%"),
                     _ if peripheral.is_some() => peripheral
-                        .map(|d| format!("{} · {}%", d.name, d.percent))
+                        .map(|d| {
+                            let state = if d.charging { " · cargando" } else { "" };
+                            format!("{} · {}%{state}", d.name, d.percent)
+                        })
                         .unwrap_or_default(),
                     STATUS_TRAY_ID => "Iconos ocultos".to_owned(),
                     CLOCK_ID => state.long.clone(),

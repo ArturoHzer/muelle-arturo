@@ -49,7 +49,11 @@ pub(crate) enum TileFace<'a> {
     /// Mostrar escritorio.
     Desktop,
     /// Un periférico: su dibujo arriba y la batería abajo.
-    Peripheral { symbol: char, percent: u8 },
+    Peripheral {
+        symbol: char,
+        percent: u8,
+        charging: bool,
+    },
     /// Un solo símbolo grande (red, volumen o Bluetooth en la barra completa).
     Glyph(char),
 }
@@ -65,6 +69,7 @@ pub(crate) mod glyph {
     pub const MOUSE: char = '\u{E962}';
     pub const KEYBOARD: char = '\u{E765}';
     pub const BATTERY: char = '\u{E83F}';
+    pub const BOLT: char = '\u{E945}';
 
     /// La pila que se va vaciando, como la de Windows, con rayo si carga.
     pub fn battery(percent: u8, charging: bool) -> char {
@@ -224,7 +229,11 @@ impl Gfx {
                             &white,
                         )?;
                     }
-                    TileFace::Peripheral { symbol, percent } => {
+                    TileFace::Peripheral {
+                        symbol,
+                        percent,
+                        charging,
+                    } => {
                         let symbol: String = [*symbol].iter().collect();
                         // De lado: símbolo y número, con la letra de la hora.
                         let split = tile.left + inner * 0.6;
@@ -241,6 +250,22 @@ impl Gfx {
                             },
                             &white,
                         )?;
+                        // El rayito va tras el número; «100%» ocupa su lugar y ya no hace falta.
+                        if *charging && *percent < 100 {
+                            self.tile_text(
+                                dc,
+                                &glyph::BOLT.to_string(),
+                                icon_font(),
+                                DWRITE_FONT_WEIGHT_NORMAL,
+                                inner * 0.3,
+                                D2D_RECT_F {
+                                    left: tile.left + inner * 1.36,
+                                    right: tile.left + inner * 1.62,
+                                    ..tile
+                                },
+                                &white,
+                            )?;
+                        }
                         self.tile_text_aligned(
                             dc,
                             &format!("{percent}%"),

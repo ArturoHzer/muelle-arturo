@@ -20,6 +20,8 @@ use windows::Win32::{
 
 // Cada lectura tarda ~1.6 s y casi no usa procesador.
 const EVERY: Duration = Duration::from_secs(60);
+// Al abrir, un equipo dormido puede faltar en la primera lectura: se insiste.
+const AT_START: [Duration; 3] = [Duration::from_secs(8); 3];
 const DEADLINE_MS: u32 = 60_000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -27,6 +29,7 @@ pub(crate) struct Device {
     pub id: String,
     pub name: String,
     pub percent: u8,
+    pub charging: bool,
 }
 
 pub(crate) struct Monitor {
@@ -39,7 +42,7 @@ impl Monitor {
         let devices = Arc::new(Mutex::new(Vec::new()));
         let shared = Arc::clone(&devices);
         thread::spawn(move || {
-            loop {
+            for pause in AT_START.into_iter().chain(std::iter::repeat(EVERY)) {
                 // Si la lectura falla se conserva lo último que se supo.
                 if let Some(found) = read()
                     && let Ok(mut current) = shared.lock()
@@ -56,7 +59,7 @@ impl Monitor {
                         );
                     }
                 }
-                thread::sleep(EVERY);
+                thread::sleep(pause);
             }
         });
         Self { devices }
@@ -134,16 +137,22 @@ fn names_kind(name: &str) -> bool {
     name.contains("mouse") || name.contains("keyboard")
 }
 
-/// Líneas como `Nombre  [transporte]  68%   (id)`.
+/// Líneas como `Nombre  [transporte]  68%   (id)`; tras el `%` puede venir el
+/// estado: `99%, charging   (id)`.
 fn parse(output: &str) -> Vec<Device> {
     output
         .lines()
         .filter_map(|line| {
             let (name, rest) = line.split_once("  [")?;
             let (_, after) = rest.split_once(']')?;
-            let percent = after.split_whitespace().next()?.strip_suffix('%')?;
+            let (percent, rest) = after.trim_start().split_once('%')?;
             let percent = percent.parse::<u8>().ok().filter(|&p| p <= 100)?;
-            let id = after.split_once('(')?.1.split_once(')')?.0;
+            let (state, id) = rest.rsplit_once('(')?;
+            let id = id.split_once(')')?.0;
+            // Ninguna pila de estas pasa de 5 V: es una respuesta mal leída.
+            if millivolts(state).is_some_and(|mv| mv > 5_000) {
+                return None;
+            }
             // Sin el número de unidad, Logitech es una lectura a medias del mismo
             // equipo (nombre y batería falsos).
             // shortcut: un Logitech que nunca dé su unidad no se mostraría.
@@ -154,9 +163,15 @@ fn parse(output: &str) -> Vec<Device> {
                 id: id.to_owned(),
                 name: name.trim().to_owned(),
                 percent,
+                charging: state.contains("charging"),
             })
         })
         .collect()
+}
+
+fn millivolts(state: &str) -> Option<u32> {
+    let (before, _) = state.split_once(" mV")?;
+    before.split_whitespace().last()?.parse().ok()
 }
 
 #[cfg(test)]
@@ -168,7 +183,32 @@ mod tests {
             id: id.to_owned(),
             name: name.to_owned(),
             percent,
+            charging: false,
         }
+    }
+
+    #[test]
+    fn a_charging_keyboard_replaces_its_old_reading() {
+        let mut known = vec![device("aula:3554:FA09", "AULA wireless keyboard", 5)];
+        let found = parse(
+            "AULA wireless keyboard  [2.4 GHz receiver]  99%, charging   (aula:3554:FA09)\r\n",
+        );
+        assert!(merge(&mut known, found));
+        assert_eq!((known[0].percent, known[0].charging), (99, true));
+        // Al quitar el cable cambia aunque el número sea el mismo.
+        let found = parse("AULA wireless keyboard  [2.4 GHz receiver]  99%   (aula:3554:FA09)");
+        assert!(merge(&mut known, found));
+        assert!(!known[0].charging);
+    }
+
+    #[test]
+    fn notes_after_the_level_do_not_confuse_the_reading() {
+        let asleep = parse("AULA wireless keyboard  [2.4 GHz receiver]  68% (last known)   (k)");
+        assert_eq!(asleep, [device("k", "AULA wireless keyboard", 68)]);
+        let line =
+            |mv| format!("Logitech G305  [Logitech receiver]  100%, {mv} mV   (logi:unit:1)");
+        assert!(parse(&line(23090)).is_empty());
+        assert_eq!(parse(&line(4100)).len(), 1);
     }
 
     #[test]
